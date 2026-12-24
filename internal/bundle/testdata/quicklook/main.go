@@ -1,5 +1,5 @@
 // Command quicklook is an app for testing extensions in Quick Look. The contents of a file select what
-// its thumbnail does.
+// its preview or thumbnail does.
 package main
 
 import (
@@ -26,16 +26,16 @@ type request struct {
 
 func main() {
 	quicklook.Handle("com.descolada.goql-test.file", quicklook.Handler{
-		Preview: func(context.Context, *quicklook.Request) (quicklook.Preview, error) {
-			return &quicklook.ImagePreview{Image: quadrants()}, nil
-		},
-		Thumbnail: func(_ context.Context, req *quicklook.ThumbnailRequest) (image.Image, error) {
-			b, err := os.ReadFile(req.Path)
+		Preview: func(_ context.Context, req *quicklook.Request) (quicklook.Preview, error) {
+			r, err := parse(req.Path)
 			if err != nil {
 				return nil, err
 			}
-			var r request
-			if err := json.Unmarshal(b, &r); err != nil {
+			return preview(r.Action)
+		},
+		Thumbnail: func(_ context.Context, req *quicklook.ThumbnailRequest) (image.Image, error) {
+			r, err := parse(req.Path)
+			if err != nil {
 				return nil, err
 			}
 			switch r.Action {
@@ -55,6 +55,53 @@ func main() {
 	})
 	quicklook.Main()
 }
+
+func parse(path string) (request, error) {
+	var r request
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return r, err
+	}
+	return r, json.Unmarshal(b, &r)
+}
+
+func preview(action string) (quicklook.Preview, error) {
+	switch action {
+	case "image":
+		return &quicklook.ImagePreview{Image: quadrants()}, nil
+	case "text":
+		return &quicklook.DataPreview{ContentType: quicklook.TypePlainText, Data: []byte("plain \u00fcnicode")}, nil
+	case "html":
+		m, err := quicklook.ImageAttachment(quadrants())
+		return &quicklook.DataPreview{
+			ContentType: quicklook.TypeHTML,
+			Data:        []byte(`<!DOCTYPE html><body>a page<img src="cid:image">`),
+			Attachments: map[string]quicklook.Attachment{"image": m},
+		}, err
+	case "pdf":
+		return &quicklook.DataPreview{ContentType: quicklook.TypePDF, Data: []byte(pdf)}, nil
+	case "file":
+		name := filepath.Join(os.TempDir(), "goql-test.txt")
+		return &quicklook.FilePreview{Path: name}, os.WriteFile(name, []byte("a file"), 0o600)
+	case "invalid":
+		return &quicklook.DataPreview{ContentType: quicklook.TypePDF, Data: []byte("not a PDF")}, nil
+	case "panic":
+		panic("test")
+	default:
+		return nil, errors.New("test")
+	}
+}
+
+// pdf is a page with a red square. It has no cross-reference table, which readers rebuild.
+const pdf = `%PDF-1.4
+1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
+2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj
+3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R>> endobj
+4 0 obj <</Length 28>> stream
+1 0 0 rg 50 50 100 100 re f
+endstream endobj
+trailer <</Root 1 0 R>>
+`
 
 // quadrants returns an image that shows whether it's flipped, stretched, or has the wrong colors. It's
 // part of a larger image so that the rows aren't contiguous.

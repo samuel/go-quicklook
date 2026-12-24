@@ -41,7 +41,7 @@ jobs:
           cache-dependency-path: "**/go.sum"
       - run: go run ./cmd/goql build -C examples/gpxlook -identity -
 
-  # Installs an app and gets thumbnails from it through macOS.
+  # Installs an app and gets previews and thumbnails from it through macOS.
   quicklook:
     strategy:
       fail-fast: false

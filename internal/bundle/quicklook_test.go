@@ -18,8 +18,8 @@ import (
 
 var quickLook = flag.Bool("quicklook", false, "install a test app and use it in Quick Look")
 
-// TestQuickLook installs an app in ~/Applications, gets thumbnails from it through macOS, and
-// uninstalls it.
+// TestQuickLook installs an app in ~/Applications, gets previews and thumbnails from it through macOS,
+// and uninstalls it.
 func TestQuickLook(t *testing.T) {
 	if !*quickLook {
 		t.Skip("requires -quicklook")
@@ -28,11 +28,8 @@ func TestQuickLook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	thumbnailer := filepath.Join(t.TempDir(), "thumbnail")
-	if _, err := output(t.Context(), "clang", "-fobjc-arc", "-Wall", "-framework", "AppKit", "-framework", "QuickLookThumbnailing",
-		"-o", thumbnailer, "testdata/thumbnail.m"); err != nil {
-		t.Fatal(err)
-	}
+	thumbnailer := compileTool(t, "thumbnail", "AppKit", "QuickLookThumbnailing")
+	previewer := compileTool(t, "preview", "AppKit", "Quartz", "WebKit")
 	t.Cleanup(func() {
 		// The context of the test is already canceled.
 		if removed, err := b.Uninstall(context.Background()); err != nil || !removed {
@@ -57,7 +54,8 @@ func TestQuickLook(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	thumbnail := func(t *testing.T, action string, size int) (*image.RGBA, error) {
+	// newFile returns the path of a new file, since macOS caches the results.
+	newFile := func(t *testing.T, action string) string {
 		t.Helper()
 		content, err := json.Marshal(map[string]string{"Action": action, "Path": other, "Address": server.Addr().String()})
 		if err != nil {
@@ -67,6 +65,11 @@ func TestQuickLook(t *testing.T) {
 		if err := os.WriteFile(path, content, 0o600); err != nil {
 			t.Fatal(err)
 		}
+		return path
+	}
+	thumbnail := func(t *testing.T, action string, size int) (*image.RGBA, error) {
+		t.Helper()
+		path := newFile(t, action)
 		start := time.Now()
 		out, err := output(t.Context(), thumbnailer, path, strconv.Itoa(size), path+".rgba")
 		t.Logf("%s took %v", action, time.Since(start).Round(time.Millisecond))
@@ -108,6 +111,41 @@ func TestQuickLook(t *testing.T) {
 			t.Errorf("after failures: %v", err)
 		}
 	})
+
+	for _, tc := range []struct{ action, want string }{
+		{"text", "text plain \u00fcnicode"},
+		{"file", "text a file"},
+		{"html", "html a page 64"},
+		{"image", "remote"},
+		{"pdf", "remote"},
+		{"error", "none"},
+		{"panic", "none"},
+		{"invalid", "none"},
+		{"text", "text plain \u00fcnicode"}, // still works after the failures
+	} {
+		t.Run("preview "+tc.action, func(t *testing.T) {
+			start := time.Now()
+			got, err := output(t.Context(), previewer, newFile(t, tc.action))
+			t.Logf("took %v", time.Since(start).Round(time.Millisecond))
+			if got = strings.TrimSpace(got); err != nil || got != tc.want {
+				t.Errorf("got %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// compileTool compiles testdata/NAME.m and returns the path of the program.
+func compileTool(t *testing.T, name string, frameworks ...string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	args := []string{"-fobjc-arc", "-Wall", "-o", path, filepath.Join("testdata", name+".m")}
+	for _, f := range frameworks {
+		args = append(args, "-framework", f)
+	}
+	if _, err := output(t.Context(), "clang", args...); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 // checkQuadrants checks a thumbnail of the test app's image, which is twice as wide as it's high.
