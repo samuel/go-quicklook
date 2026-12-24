@@ -1,8 +1,35 @@
 QuickLook for Go
 ================
 
-This package provides a framework for building macOS QuickLook plugins in Go.
+This package implements macOS Quick Look preview and thumbnail extensions in Go. A plugin registers
+a handler for each file type and calls Main:
 
-At the moment it's a test implementation that displays old graphics file formats
-and is not generic, but the plan is to build tooling to make it more flexible to
-be used without copying and modifying files.
+    package main
+
+    import (
+        "samuelks.com/pcx"
+        "samuelks.com/quicklook"
+    )
+
+    func main() {
+        quicklook.Handle("com.example.pcx", quicklook.ImageHandler(pcx.Decode, pcx.DecodeConfig))
+        quicklook.Main()
+    }
+
+ImageHandler covers image formats. Other handlers can return an image, a document (PDF, HTML, XML,
+plain text, or RTF), or a file that Quick Look supports. See the package documentation.
+
+Handlers run on any platform with Render and RenderThumbnail, which is useful for tests. The
+extensions require macOS 12 or later and cgo.
+
+Limits on file size, image size, time, and concurrency apply to every handler. Change them with
+SetLimits.
+
+Extensions have to be inside a signed app. There's no tool to build the app yet.
+
+The log/slog output of an extension goes to the unified log:
+
+    log stream --predicate 'subsystem == "com.example.MyPlugin.preview"'
+
+retrolook is a plugin for old graphics file formats. It uses the .qlgenerator format, which macOS 15
+and later don't load, and hasn't been converted to this package.

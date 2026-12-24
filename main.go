@@ -1,0 +1,145 @@
+package quicklook
+
+import (
+	"context"
+	"fmt"
+	"image"
+	"image/draw"
+	"log/slog"
+	"maps"
+	"os"
+	"runtime/debug"
+	"slices"
+
+	"samuelks.com/quicklook/internal/shim"
+)
+
+// memoryLimit makes the garbage collector work harder as an extension grows, since macOS can end
+// extensions that use too much memory. It doesn't restrict how large an image can be.
+const memoryLimit = 512 << 20
+
+// Main runs the program and doesn't return. When started by macOS as an extension it serves
+// requests using the registered handlers. Otherwise it lists the supported content types.
+//
+// In an extension the default [slog] logger writes to the unified log, with the bundle identifier of
+// the extension as the subsystem. Messages are readable by administrators of the computer, so
+// avoid logging the contents of files.
+func Main() {
+	ext := shim.CurrentExtension()
+	if ext == nil {
+		fmt.Println("This program contains Quick Look extensions for:")
+		for _, contentType := range defaultRegistry.contentTypes() {
+			fmt.Println("  " + contentType)
+		}
+		os.Exit(0)
+	}
+
+	slog.SetDefault(slog.New(slog.NewTextHandler(shim.LogWriter(), &slog.HandlerOptions{
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			// The unified log records the time.
+			if len(groups) == 0 && a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		},
+	})))
+	// The inherited value can be outside the sandbox.
+	if err := os.Setenv("TMPDIR", ext.TempDir); err != nil {
+		slog.Error("Failed to set the temporary directory", "err", err)
+	}
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(memoryLimit)
+	}
+	for _, contentType := range defaultRegistry.missing(ext) {
+		slog.Error("No handler for a content type in Info.plist", "point", ext.Point, "contentType", contentType)
+	}
+	os.Exit(shim.Run(provider{defaultRegistry}))
+}
+
+func (r *registry) contentTypes() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return slices.Sorted(maps.Keys(r.handlers))
+}
+
+// missing returns the content types that the extension declares but has no handler for.
+func (r *registry) missing(ext *shim.Extension) []string {
+	var types []string
+	for _, contentType := range ext.ContentTypes {
+		h := r.lookup(contentType)
+		if (ext.Point == shim.PointPreview && h.Preview == nil) ||
+			(ext.Point == shim.PointThumbnail && h.Thumbnail == nil) {
+			types = append(types, contentType)
+		}
+	}
+	return types
+}
+
+// provider converts between the registry and the shim.
+type provider struct {
+	*registry
+}
+
+func (p provider) Preview(contentType, path string) (*shim.Reply, error) {
+	preview, err := p.preview(context.Background(), &Request{Path: path, ContentType: contentType})
+	if err != nil {
+		slog.Error("Preview failed", "contentType", contentType, "err", err)
+		return nil, err
+	}
+	return shimReply(preview), nil
+}
+
+func (p provider) Thumbnail(contentType, path string, maxWidth, maxHeight int) (*shim.Image, error) {
+	m, err := p.thumbnail(context.Background(), &ThumbnailRequest{
+		Request:   Request{Path: path, ContentType: contentType},
+		MaxWidth:  maxWidth,
+		MaxHeight: maxHeight,
+	})
+	if err != nil {
+		slog.Error("Thumbnail failed", "contentType", contentType, "err", err)
+		return nil, err
+	}
+	return shimImage(m), nil
+}
+
+func shimReply(preview Preview) *shim.Reply {
+	switch p := preview.(type) {
+	case *ImagePreview:
+		return &shim.Reply{Title: p.Title, Image: shimImage(p.Image)}
+	case *FilePreview:
+		return &shim.Reply{Title: p.Title, Path: p.Path}
+	case *DataPreview:
+		r := &shim.Reply{
+			Title:       p.Title,
+			ContentType: p.ContentType,
+			Data:        p.Data,
+			Width:       p.Width,
+			Height:      p.Height,
+		}
+		for id, a := range p.Attachments {
+			r.Attachments = append(r.Attachments, shim.Attachment{ID: id, ContentType: a.ContentType, Data: a.Data})
+		}
+		return r
+	default:
+		panic(fmt.Sprintf("quicklook: unknown preview type %T", preview))
+	}
+}
+
+// shimImage returns the pixels of an image without copying them if possible.
+func shimImage(m image.Image) *shim.Image {
+	b := m.Bounds()
+	out := &shim.Image{Width: b.Dx(), Height: b.Dy()}
+	switch m := m.(type) {
+	case *image.RGBA:
+		out.Pix, out.Stride, out.Premultiplied = m.Pix, m.Stride, true
+	case *image.NRGBA:
+		out.Pix, out.Stride = m.Pix, m.Stride
+	}
+	// The last row of a subimage can be shorter than the stride.
+	if out.Pix == nil || len(out.Pix) < out.Stride*out.Height {
+		c := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		draw.Draw(c, c.Rect, m, b.Min, draw.Src)
+		out.Pix, out.Stride, out.Premultiplied = c.Pix, c.Stride, true
+	}
+	return out
+}

@@ -1,0 +1,101 @@
+package quicklook
+
+import (
+	"errors"
+	"fmt"
+	"image"
+)
+
+// Content types supported by [DataPreview]. Quick Look also accepts encoded images, such as
+// "public.png" and "public.jpeg".
+const (
+	TypePDF       = "com.adobe.pdf"
+	TypeHTML      = "public.html"
+	TypeXML       = "public.xml"
+	TypePlainText = "public.plain-text"
+	TypeRTF       = "public.rtf"
+)
+
+// Preview is the content to display for a file. It's an [*ImagePreview], [*DataPreview], or
+// [*FilePreview].
+type Preview interface {
+	validate() error
+}
+
+// ImagePreview displays an image.
+type ImagePreview struct {
+	// Title replaces the file name in the preview window when set.
+	Title string
+	Image image.Image
+}
+
+// DataPreview displays a document that Quick Look supports.
+type DataPreview struct {
+	// Title replaces the file name in the preview window when set.
+	Title string
+	// ContentType is the uniform type identifier of Data. Text must be UTF-8.
+	ContentType string
+	Data        []byte
+	// Width and Height are a hint for the initial size of the preview. They're optional.
+	Width, Height int
+	// Attachments are files used by an HTML preview. The key is an identifier that the HTML
+	// refers to with a "cid:" URL, such as <img src="cid:logo">.
+	Attachments map[string]Attachment
+}
+
+// Attachment is a file used by an HTML preview.
+type Attachment struct {
+	ContentType string // uniform type identifier
+	Data        []byte
+}
+
+// FilePreview displays a file in a format that Quick Look supports, including audio and video.
+// Create temporary files in [os.TempDir], which is inside the extension's sandbox. The file is not
+// removed after it's displayed.
+type FilePreview struct {
+	// Title replaces the file name in the preview window when set.
+	Title string
+	Path  string
+}
+
+func (p *ImagePreview) validate() error {
+	if p == nil {
+		return errNoPreview
+	}
+	return validateImage(p.Image)
+}
+
+func (p *DataPreview) validate() error {
+	if p == nil {
+		return errNoPreview
+	}
+	if p.ContentType == "" {
+		return errors.New("quicklook: data preview has no content type")
+	}
+	for id, a := range p.Attachments {
+		if a.ContentType == "" {
+			return fmt.Errorf("quicklook: attachment %q has no content type", id)
+		}
+	}
+	return nil
+}
+
+func (p *FilePreview) validate() error {
+	if p == nil {
+		return errNoPreview
+	}
+	if p.Path == "" {
+		return errors.New("quicklook: file preview has no path")
+	}
+	return nil
+}
+
+func validateImage(m image.Image) error {
+	if m == nil {
+		return errors.New("quicklook: handler returned no image")
+	}
+	if m.Bounds().Empty() {
+		return errors.New("quicklook: image is empty")
+	}
+	return nil
+}
