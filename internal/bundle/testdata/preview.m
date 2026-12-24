@@ -124,6 +124,27 @@ int main(int argc, char *argv[]) {
             dump(view, 0);
         } else {
             if ([result isEqualToString:@"remote"] && CGPreflightScreenCaptureAccess()) {
+                NSMutableString *trace = [NSMutableString string];
+                NSString *before;
+                NSDate *start = NSDate.date;
+                while (-start.timeIntervalSinceNow < 8) {
+                    NSBitmapImageRep *r = capture(window);
+                    NSMutableString *now = [NSMutableString string];
+                    for (int k = 0; k < 3; k++) {
+                        NSUInteger p[5] = {0};
+                        [r getPixel:p atX:r.pixelsWide * (k == 1 ? 3 : 1) / 4 y:r.pixelsHigh * (k == 2 ? 7 : 4) / 12];
+                        [now appendFormat:@" (%lu %lu %lu %lu)", p[0], p[1], p[2], p[3]];
+                    }
+                    NSUInteger e[5] = {0};
+                    [r getPixel:e atX:r.pixelsWide / 2 - 1 y:r.pixelsHigh / 3];
+                    [now appendFormat:@" seam (%lu %lu %lu %lu)", e[0], e[1], e[2], e[3]];
+                    if (![now isEqualToString:before]) {
+                        [trace appendFormat:@"%.2f%@\n", -start.timeIntervalSinceNow, now];
+                    }
+                    before = now;
+                    runFor(0.05);
+                }
+                [trace writeToFile:[@(argv[2]) stringByAppendingString:@".txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
                 NSData *png = waitForPicture(window);
                 if (![png writeToFile:@(argv[2]) atomically:YES]) {
                     fprintf(stderr, "can't capture the window\n");

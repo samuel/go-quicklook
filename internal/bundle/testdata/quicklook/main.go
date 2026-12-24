@@ -69,6 +69,9 @@ func preview(action string) (quicklook.Preview, error) {
 	switch action {
 	case "image":
 		return &quicklook.ImagePreview{Image: quadrants()}, nil
+	case "tagged":
+		m, err := quicklook.ImageAttachment(quadrants())
+		return &quicklook.DataPreview{ContentType: m.ContentType, Data: m.Data}, err
 	case "text":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePlainText, Data: []byte("plain \u00fcnicode")}, nil
 	case "html":
