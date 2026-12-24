@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,12 +10,9 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
-	"image/png"
 	"net"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"time"
 
 	"samuelks.com/quicklook"
@@ -29,11 +25,6 @@ type request struct {
 }
 
 func main() {
-	if len(os.Args) == 3 && os.Args[1] == "encode" {
-		b, _ := Encoded(os.Args[2])
-		os.Stdout.Write(b)
-		return
-	}
 	quicklook.Handle("com.descolada.goql-test.file", quicklook.Handler{
 		Preview: func(_ context.Context, req *quicklook.Request) (quicklook.Preview, error) {
 			r, err := parse(req.Path)
@@ -78,11 +69,6 @@ func preview(action string) (quicklook.Preview, error) {
 	switch action {
 	case "image":
 		return &quicklook.ImagePreview{Image: quadrants()}, nil
-	case "large":
-		return &quicklook.ImagePreview{Image: enlarge(quadrants())}, nil
-	case "tagged", "untagged", "largetagged", "largeuntagged":
-		b, err := Encoded(action)
-		return &quicklook.DataPreview{ContentType: "public.png", Data: b}, err
 	case "text":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePlainText, Data: []byte("plain \u00fcnicode")}, nil
 	case "html":
@@ -160,30 +146,4 @@ func checkSandbox(r request) error {
 		return fmt.Errorf("connecting to a server: got %v, want a permission error", err)
 	}
 	return nil
-}
-
-func enlarge(m image.Image) image.Image {
-	b := m.Bounds()
-	out := image.NewNRGBA(image.Rect(0, 0, b.Dx()*8, b.Dy()*8))
-	for y := range out.Rect.Dy() {
-		for x := range out.Rect.Dx() {
-			out.Set(x, y, m.At(b.Min.X+x/8, b.Min.Y+y/8))
-		}
-	}
-	return out
-}
-
-// Encoded returns a PNG, with an sRGB chunk after the header if it's tagged.
-func Encoded(action string) ([]byte, error) {
-	m := quadrants()
-	if strings.HasPrefix(action, "large") {
-		m = enlarge(m)
-	}
-	var buf bytes.Buffer
-	err := png.Encode(&buf, m)
-	b := buf.Bytes()
-	if !strings.HasSuffix(action, "untagged") {
-		b = slices.Insert(b, 33, 0, 0, 0, 1, 's', 'R', 'G', 'B', 0, 0xae, 0xce, 0x1c, 0xe9)
-	}
-	return b, err
 }

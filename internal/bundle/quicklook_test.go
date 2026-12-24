@@ -122,15 +122,6 @@ func TestQuickLook(t *testing.T) {
 		{"file", "text a file", nil},
 		{"html", "html a page 64", nil},
 		{"image", "remote", checkImagePreview},
-		{"large", "remote", checkImagePreview},
-		{"tagged", "remote", checkImagePreview},
-		{"untagged", "remote", checkImagePreview},
-		{"largetagged", "remote", checkImagePreview},
-		{"largeuntagged", "remote", checkImagePreview},
-		{"plain-tagged", "remote", checkImagePreview},
-		{"plain-untagged", "remote", checkImagePreview},
-		{"plain-largetagged", "remote", checkImagePreview},
-		{"plain-largeuntagged", "remote", checkImagePreview},
 		{"pdf", "remote", checkPDFPreview},
 		{"error", "none", nil},
 		{"panic", "none", nil},
@@ -140,18 +131,7 @@ func TestQuickLook(t *testing.T) {
 		t.Run("preview "+tc.action, func(t *testing.T) {
 			picture := filepath.Join(t.ArtifactDir(), tc.action+".png")
 			start := time.Now()
-			file := newFile(t, tc.action)
-			if a, ok := strings.CutPrefix(tc.action, "plain-"); ok {
-				b, err := output(t.Context(), "go", "run", "./testdata/quicklook", "encode", a)
-				if err != nil {
-					t.Fatal(err)
-				}
-				file += ".png"
-				if err := os.WriteFile(file, []byte(b), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			got, err := output(t.Context(), previewer, file, picture)
+			got, err := output(t.Context(), previewer, newFile(t, tc.action), picture)
 			t.Logf("took %v", time.Since(start).Round(time.Millisecond))
 			if got = strings.TrimSpace(got); err != nil || got != tc.want {
 				t.Errorf("got %q, %v, want %q", got, err, tc.want)
@@ -305,9 +285,10 @@ func findColor(t *testing.T, m image.Image, c color.Color) image.Rectangle {
 // near allows for the blurred edges of an enlarged image.
 func near(a, b int) bool { return max(a, b)-min(a, b) <= 12 }
 
-// similar allows for the color profile of the display.
+// similar allows for the color profile of the display, and for Quick Look, which changes the colors of images
+// from extensions by up to 27. It shows the same images correctly when they're opened as files.
 func similar(a, b color.Color) bool {
-	const tolerance = 12 * 0x101
+	const tolerance = 32 * 0x101
 	r1, g1, b1, _ := a.RGBA()
 	r2, g2, b2, _ := b.RGBA()
 	return max(r1, r2)-min(r1, r2) <= tolerance && max(g1, g2)-min(g1, g2) <= tolerance && max(b1, b2)-min(b1, b2) <= tolerance

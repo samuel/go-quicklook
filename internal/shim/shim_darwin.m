@@ -191,9 +191,6 @@ static QLPreviewReply *makePreview(gql_reply r) {
                        drawingBlock:^BOOL(CGContextRef ctx, QLPreviewReply *reply, NSError **error) {
                            CGContextDrawImage(ctx, CGRectMake(0, 0, size.width, size.height),
                                               (__bridge CGImageRef)image);
-                           const uint8_t *d = CGBitmapContextGetData(ctx);
-                           CGColorSpaceRef cs = CGBitmapContextGetColorSpace(ctx);
-                           os_log(OS_LOG_DEFAULT, "GQLPROBE %{public}s", [NSString stringWithFormat:@"%@ first=%d,%d,%d", cs, d?d[0]:-1, d?d[1]:-1, d?d[2]:-1].UTF8String);
                            return YES;
                        }];
         }

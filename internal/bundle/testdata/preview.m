@@ -76,15 +76,31 @@ static NSBitmapImageRep *capture(NSWindow *window) {
                                        renderingIntent:NSColorRenderingIntentDefault];
 }
 
+// isBlank returns whether every pixel has the same color.
+static BOOL isBlank(NSBitmapImageRep *rep) {
+    NSUInteger first[5] = {0}, pixel[5] = {0};
+    [rep getPixel:first atX:0 y:0];
+    for (NSInteger y = 0; y < rep.pixelsHigh; y++) {
+        for (NSInteger x = 0; x < rep.pixelsWide; x++) {
+            [rep getPixel:pixel atX:x y:y];
+            if (memcmp(first, pixel, sizeof(first)) != 0) {
+                return NO;
+            }
+        }
+    }
+    return YES;
+}
+
 // waitForPicture returns the contents of a window as a PNG after they stop changing. The other process can
-// draw later than its view appears.
+// draw more than a second after its view appears.
 static NSData *waitForPicture(NSWindow *window) {
     NSData *last;
     int same = 0;
     for (int i = 0; i < 50 && same < 5; i++) {
         runFor(0.2);
-        NSData *png = [capture(window) representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-        same = [png isEqualToData:last] ? same + 1 : 0;
+        NSBitmapImageRep *rep = capture(window);
+        NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+        same = [png isEqualToData:last] && !isBlank(rep) ? same + 1 : 0;
         last = png;
     }
     return last;
@@ -124,27 +140,6 @@ int main(int argc, char *argv[]) {
             dump(view, 0);
         } else {
             if ([result isEqualToString:@"remote"] && CGPreflightScreenCaptureAccess()) {
-                NSMutableString *trace = [NSMutableString string];
-                NSString *before;
-                NSDate *start = NSDate.date;
-                while (-start.timeIntervalSinceNow < 8) {
-                    NSBitmapImageRep *r = capture(window);
-                    NSMutableString *now = [NSMutableString string];
-                    for (int k = 0; k < 3; k++) {
-                        NSUInteger p[5] = {0};
-                        [r getPixel:p atX:r.pixelsWide * (k == 1 ? 3 : 1) / 4 y:r.pixelsHigh * (k == 2 ? 7 : 4) / 12];
-                        [now appendFormat:@" (%lu %lu %lu %lu)", p[0], p[1], p[2], p[3]];
-                    }
-                    NSUInteger e[5] = {0};
-                    [r getPixel:e atX:r.pixelsWide / 2 - 1 y:r.pixelsHigh / 3];
-                    [now appendFormat:@" seam (%lu %lu %lu %lu)", e[0], e[1], e[2], e[3]];
-                    if (![now isEqualToString:before]) {
-                        [trace appendFormat:@"%.2f%@\n", -start.timeIntervalSinceNow, now];
-                    }
-                    before = now;
-                    runFor(0.05);
-                }
-                [trace writeToFile:[@(argv[2]) stringByAppendingString:@".txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
                 NSData *png = waitForPicture(window);
                 if (![png writeToFile:@(argv[2]) atomically:YES]) {
                     fprintf(stderr, "can't capture the window\n");
