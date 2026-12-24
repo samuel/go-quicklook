@@ -18,12 +18,12 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/samuel/ansi"
-	_ "github.com/samuel/go-macpaint/macpaint"
-	_ "github.com/samuel/go-pcx/pcx"
-	_ "github.com/samuel/go-psp/psp"
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
+	"samuelks.com/ansi"
+	_ "samuelks.com/macpaint"
+	_ "samuelks.com/pcx"
+	_ "samuelks.com/psp"
 )
 
 type contentType int
