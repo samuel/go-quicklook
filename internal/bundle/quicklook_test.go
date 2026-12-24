@@ -3,10 +3,12 @@ package bundle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"image"
 	"image/color"
+	"image/png"
 	"net"
 	"os"
 	"path/filepath"
@@ -112,23 +114,31 @@ func TestQuickLook(t *testing.T) {
 		}
 	})
 
-	for _, tc := range []struct{ action, want string }{
-		{"text", "text plain \u00fcnicode"},
-		{"file", "text a file"},
-		{"html", "html a page 64"},
-		{"image", "remote"},
-		{"pdf", "remote"},
-		{"error", "none"},
-		{"panic", "none"},
-		{"invalid", "none"},
-		{"text", "text plain \u00fcnicode"}, // still works after the failures
+	for _, tc := range []struct {
+		action, want string
+		check        func(*testing.T, image.Image)
+	}{
+		{"text", "text plain \u00fcnicode", nil},
+		{"file", "text a file", nil},
+		{"html", "html a page 64", nil},
+		{"image", "remote", checkImagePreview},
+		{"pdf", "remote", checkPDFPreview},
+		{"error", "none", nil},
+		{"panic", "none", nil},
+		{"invalid", "none", nil},
+		{"text", "text plain \u00fcnicode", nil}, // still works after the failures
 	} {
 		t.Run("preview "+tc.action, func(t *testing.T) {
+			picture := filepath.Join(t.ArtifactDir(), tc.action+".png")
 			start := time.Now()
-			got, err := output(t.Context(), previewer, newFile(t, tc.action))
+			got, err := output(t.Context(), previewer, newFile(t, tc.action), picture)
 			t.Logf("took %v", time.Since(start).Round(time.Millisecond))
 			if got = strings.TrimSpace(got); err != nil || got != tc.want {
 				t.Errorf("got %q, %v, want %q", got, err, tc.want)
+				return
+			}
+			if tc.check != nil {
+				tc.check(t, readPicture(t, picture))
 			}
 		})
 	}
@@ -154,7 +164,7 @@ func checkQuadrants(t *testing.T, m *image.RGBA, width int) {
 	if want := image.Pt(width, width/2); m.Rect.Size() != want {
 		t.Fatalf("size = %v, want %v", m.Rect.Size(), want)
 	}
-	near := func(a, b uint8) bool { return max(a, b)-min(a, b) <= 3 }
+	same := func(a, b uint8) bool { return max(a, b)-min(a, b) <= 3 }
 	for _, q := range []struct {
 		x, y int // in quarters of the size
 		want color.RGBA
@@ -165,8 +175,121 @@ func checkQuadrants(t *testing.T, m *image.RGBA, width int) {
 		{3, 3, color.RGBA{}},
 	} {
 		got := m.RGBAAt(q.x*width/4, q.y*width/8)
-		if !near(got.R, q.want.R) || !near(got.G, q.want.G) || !near(got.B, q.want.B) || !near(got.A, q.want.A) {
+		if !same(got.R, q.want.R) || !same(got.G, q.want.G) || !same(got.B, q.want.B) || !same(got.A, q.want.A) {
 			t.Errorf("quadrant (%d, %d) = %v, want %v", q.x/2, q.y/2, got, q.want)
 		}
 	}
+}
+
+// readPicture reads the picture of a preview. It skips the test if there isn't one, which is when this
+// process isn't allowed to record the screen.
+func readPicture(t *testing.T, path string) image.Image {
+	t.Helper()
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) && os.Getenv("CI") == "" {
+		t.Skip("accepted, but checking its pixels requires permission to record the screen")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close() //nolint:errcheck // only read
+	m, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// checkImagePreview checks a picture of a preview of the test app's image. Quick Look chooses its position,
+// size, and background.
+func checkImagePreview(t *testing.T, m image.Image) {
+	t.Helper()
+	red := findColor(t, m, color.RGBA{R: 200, A: 255})
+	green := findColor(t, m, color.RGBA{G: 150, A: 255})
+	blue := findColor(t, m, color.RGBA{B: 100, A: 255})
+	if t.Failed() {
+		return
+	}
+	size := red.Size()
+	if !near(size.X, 2*size.Y) {
+		t.Errorf("red quadrant is %v, want twice as wide as it's high", size)
+	}
+	for _, q := range []struct {
+		name      string
+		got, want image.Rectangle
+	}{
+		{"green", green, red.Add(image.Pt(size.X, 0))},
+		{"blue", blue, red.Add(image.Pt(0, size.Y))},
+	} {
+		if !near(q.got.Min.X, q.want.Min.X) || !near(q.got.Min.Y, q.want.Min.Y) ||
+			!near(q.got.Max.X, q.want.Max.X) || !near(q.got.Max.Y, q.want.Max.Y) {
+			t.Errorf("%s quadrant is at %v, want %v", q.name, q.got, q.want)
+		}
+	}
+	// The last quadrant is transparent, so it's the same as what's next to the image.
+	center := red.Max.Add(size.Div(2))
+	outside := image.Pt(center.X, red.Max.Y+size.Y+size.Y/4)
+	if !outside.In(m.Bounds()) {
+		outside = image.Pt(red.Max.X+size.X+size.X/4, center.Y)
+	}
+	if !outside.In(m.Bounds()) {
+		t.Fatalf("the image at %v fills the picture", red)
+	}
+	if got, want := m.At(center.X, center.Y), m.At(outside.X, outside.Y); !similar(got, want) {
+		t.Errorf("transparent quadrant = %v, want the background %v", got, want)
+	}
+}
+
+// checkPDFPreview checks a picture of a preview of the test app's PDF, a white page with a red square.
+func checkPDFPreview(t *testing.T, m image.Image) {
+	t.Helper()
+	red := findColor(t, m, color.RGBA{R: 255, A: 255})
+	if t.Failed() {
+		return
+	}
+	size := red.Size()
+	if !near(size.X, size.Y) {
+		t.Errorf("red square is %v", size)
+	}
+	// The page extends past the square by half of its size on each side.
+	for _, p := range []image.Point{
+		{X: red.Min.X - size.X/4, Y: red.Min.Y + size.Y/2},
+		{X: red.Max.X + size.X/4, Y: red.Min.Y + size.Y/2},
+	} {
+		if got := m.At(p.X, p.Y); !similar(got, color.White) {
+			t.Errorf("page at %v = %v, want white", p, got)
+		}
+	}
+}
+
+// findColor returns the bounds of the pixels that have a color, which has to fill them.
+func findColor(t *testing.T, m image.Image, c color.Color) image.Rectangle {
+	t.Helper()
+	var r image.Rectangle
+	var n int
+	b := m.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if similar(m.At(x, y), c) {
+				r = r.Union(image.Rect(x, y, x+1, y+1))
+				n++
+			}
+		}
+	}
+	if area := r.Dx() * r.Dy(); n < 100 || n < area*9/10 {
+		t.Errorf("%d pixels in %v have the color %v, want a filled rectangle", n, r, c)
+	}
+	return r
+}
+
+// near allows for the blurred edges of an enlarged image.
+func near(a, b int) bool { return max(a, b)-min(a, b) <= 12 }
+
+// similar allows for the color profile of the display, and for Quick Look, which changes the colors of images
+// from extensions by up to 27. It shows the same images correctly when they're opened as files.
+func similar(a, b color.Color) bool {
+	const tolerance = 32 * 0x101
+	r1, g1, b1, _ := a.RGBA()
+	r2, g2, b2, _ := b.RGBA()
+	return max(r1, r2)-min(r1, r2) <= tolerance && max(g1, g2)-min(g1, g2) <= tolerance && max(b1, b2)-min(b1, b2) <= tolerance
 }

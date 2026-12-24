@@ -55,7 +55,13 @@ jobs:
         with:
           go-version: stable
           cache-dependency-path: "**/go.sum"
-      - run: go test -run TestQuickLook -v ./internal/bundle -quicklook
+      - run: go test -run TestQuickLook -v -artifacts -outputdir "$RUNNER_TEMP" ./internal/bundle -quicklook
+      # Pictures of the image and PDF previews.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: previews-${{ matrix.os }}
+          path: ${{ runner.temp }}/_artifacts
 
   # A published app that uses this module.
   retrolook:
