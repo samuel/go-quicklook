@@ -29,7 +29,8 @@ func main() {
 See the [package documentation](https://pkg.go.dev/samuelks.com/quicklook) for details.
 
 Handlers run on any platform with `Render` and `RenderThumbnail`, which is useful for tests. The
-extensions require macOS 13 or later and cgo.
+extensions require macOS 13 or later and cgo. They're tested on macOS 15 and later, on Apple silicon
+and Intel.
 
 Limits on file size, image size, time, and concurrency apply to every handler. Change them with
 `SetLimits`.
