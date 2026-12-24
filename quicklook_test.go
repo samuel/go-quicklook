@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -173,6 +174,132 @@ func TestTimeoutAndConcurrency(t *testing.T) {
 		r.setLimits(Limits{Concurrent: 1, Time: 5 * time.Second})
 		if _, err := r.preview(t.Context(), req); err != nil {
 			t.Error(err)
+		}
+	})
+}
+
+func TestPixelBudget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRegistry()
+		r.setLimits(Limits{Pixels: 100, Time: time.Minute})
+		var decoding, most, freed int
+		var mu sync.Mutex
+		r.freeMemory = func() {
+			mu.Lock()
+			defer mu.Unlock()
+			freed++
+		}
+		r.handle("test", Handler{Thumbnail: func(ctx context.Context, req *ThumbnailRequest) (image.Image, error) {
+			// The second call must not wait for more.
+			for range 2 {
+				if err := CheckImageSize(ctx, req.MaxWidth, 1); err != nil {
+					return nil, err
+				}
+			}
+			mu.Lock()
+			decoding += req.MaxWidth
+			most = max(most, decoding)
+			mu.Unlock()
+			time.Sleep(time.Second)
+			mu.Lock()
+			decoding -= req.MaxWidth
+			mu.Unlock()
+			return image.NewRGBA(image.Rect(0, 0, 1, 1)), nil
+		}})
+		get := func(width int) error {
+			_, err := r.thumbnail(t.Context(), &ThumbnailRequest{Request: Request{Path: path, ContentType: "test"}, MaxWidth: width, MaxHeight: 1})
+			return err
+		}
+		all := func(widths ...int) time.Duration {
+			start := time.Now()
+			var wg sync.WaitGroup
+			for _, width := range widths {
+				wg.Go(func() {
+					if err := get(width); err != nil {
+						t.Errorf("width %d: %v", width, err)
+					}
+				})
+			}
+			wg.Wait()
+			return time.Since(start)
+		}
+		if got := all(25, 25, 25, 25); got != time.Second || most != 100 {
+			t.Errorf("small images took %v with up to %d pixels, want 1s with 100", got, most)
+		}
+		if got := all(100, 100, 100); got != 3*time.Second || most != 100 {
+			t.Errorf("large images took %v with up to %d pixels, want 3s with 100", got, most)
+		}
+		if freed != 7 {
+			t.Errorf("freed memory %d times, want 7", freed)
+		}
+		// Waiting doesn't count toward the time limit, neither for pixels nor for one of the 4 slots.
+		r.mu.Lock()
+		r.limits.Time = 1500 * time.Millisecond
+		r.mu.Unlock()
+		if got := all(100, 100, 100, 100, 100); got != 5*time.Second {
+			t.Errorf("large images took %v, want 5s", got)
+		}
+		if err := get(101); !errors.Is(err, ErrTooLarge) {
+			t.Errorf("got %v, want ErrTooLarge", err)
+		}
+	})
+}
+
+func TestPixelBudgetAfterTimeout(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRegistry()
+		r.setLimits(Limits{Pixels: 100, Time: time.Second})
+		stuck := make(chan struct{})
+		r.handle("stuck", Handler{Thumbnail: func(ctx context.Context, _ *ThumbnailRequest) (image.Image, error) {
+			if err := CheckImageSize(ctx, 100, 1); err != nil {
+				return nil, err
+			}
+			<-stuck
+			return nil, errors.New("stuck")
+		}})
+		r.handle("test", Handler{Thumbnail: func(ctx context.Context, _ *ThumbnailRequest) (image.Image, error) {
+			if err := CheckImageSize(ctx, 100, 1); err != nil {
+				return nil, err
+			}
+			return image.NewRGBA(image.Rect(0, 0, 1, 1)), nil
+		}})
+		get := func(contentType string) error {
+			_, err := r.thumbnail(t.Context(), &ThumbnailRequest{Request: Request{Path: path, ContentType: contentType}, MaxWidth: 1, MaxHeight: 1})
+			return err
+		}
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if err := get("stuck"); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("stuck: %v", err)
+			}
+		})
+		time.Sleep(time.Millisecond)
+		// This one starts to wait while the pixels are held, and gets them when the other times out.
+		if err := get("test"); err != nil {
+			t.Errorf("waiting: %v", err)
+		}
+		synctest.Wait() // the stuck handler is still running
+		r.pixels.mu.Lock()
+		if r.pixels.used != 0 {
+			t.Errorf("%d pixels used after the timeout, want 0", r.pixels.used)
+		}
+		r.pixels.mu.Unlock()
+		wg.Wait()
+		if err := get("test"); err != nil {
+			t.Errorf("after the timeout: %v", err)
+		}
+		close(stuck)
+		synctest.Wait()
+		if r.pixels.used != 0 || len(r.pixels.waiting) != 0 {
+			t.Errorf("%d pixels used and %d waiting, want 0", r.pixels.used, len(r.pixels.waiting))
 		}
 	})
 }

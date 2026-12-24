@@ -32,7 +32,7 @@ func ImageHandler(
 			if err != nil {
 				return nil, fmt.Errorf("decoding image config: %w", err)
 			}
-			if err := limits.checkPixels(cfg.Width, cfg.Height); err != nil {
+			if err := CheckImageSize(ctx, cfg.Width, cfg.Height); err != nil {
 				return nil, err
 			}
 			if _, err := f.Seek(0, io.SeekStart); err != nil {

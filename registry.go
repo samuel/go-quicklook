@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime/debug"
 	"sync"
+	"time"
 )
 
 var (
@@ -33,10 +34,13 @@ type registry struct {
 	mu       sync.RWMutex
 	handlers map[string]Handler
 	limits   Limits
-	slots    *slots // nil when there's no limit
+	slots    *slots       // nil when there's no limit
+	pixels   *pixelBudget // nil when there's no limit
 
 	// onStuck is called when timed out handlers hold every slot, so no other handler can run.
 	onStuck func()
+	// freeMemory is called after each handler, before another one can start.
+	freeMemory func()
 }
 
 // slots limits the number of handlers that run at the same time.
@@ -114,7 +118,10 @@ func (r *registry) setLimits(l Limits) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.limits = l.withDefaults()
-	r.slots = nil
+	r.slots, r.pixels = nil, nil
+	if r.limits.Pixels > 0 {
+		r.pixels = &pixelBudget{limit: r.limits.Pixels}
+	}
 	if r.limits.Concurrent > 0 {
 		r.slots = &slots{sem: make(chan struct{}, r.limits.Concurrent)}
 	}
@@ -176,7 +183,7 @@ func (r *registry) thumbnail(ctx context.Context, req *ThumbnailRequest) (image.
 // run calls fn with the limits applied and converts a panic to an error.
 func run[T any](ctx context.Context, r *registry, req *Request, fn func(context.Context) (T, error)) (T, error) {
 	r.mu.RLock()
-	limits, slots := r.limits, r.slots
+	limits, slots, pixels := r.limits, r.slots, r.pixels
 	r.mu.RUnlock()
 
 	var zero T
@@ -190,21 +197,31 @@ func run[T any](ctx context.Context, r *registry, req *Request, fn func(context.
 	}
 
 	ctx = context.WithValue(ctx, limitsKey{}, limits)
-	cancel := func() {}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	// A timer can start over after waiting for other handlers, unlike the deadline of a context.
+	var timer *time.Timer
 	if limits.Time > 0 {
-		ctx, cancel = context.WithTimeout(ctx, limits.Time)
+		timer = time.AfterFunc(limits.Time, func() { cancel(context.DeadlineExceeded) })
+		defer timer.Stop()
 	}
-	defer cancel()
 
 	if slots != nil {
 		select {
 		case slots.sem <- struct{}{}:
 		case <-ctx.Done():
-			return zero, fmt.Errorf("quicklook: waiting for other files: %w", ctx.Err())
+			return zero, fmt.Errorf("quicklook: waiting for other files: %w", context.Cause(ctx))
+		}
+		if timer != nil && timer.Stop() {
+			timer.Reset(limits.Time)
 		}
 	}
 
 	held := &slot{slots: slots}
+	reserved := &reservation{budget: pixels, ctx: ctx, timer: timer, timeout: limits.Time}
+	if pixels != nil {
+		ctx = context.WithValue(ctx, reservationKey{}, reserved)
+	}
 	type result struct {
 		value T
 		err   error
@@ -213,11 +230,15 @@ func run[T any](ctx context.Context, r *registry, req *Request, fn func(context.
 	go func() {
 		// The slot is held until the handler returns, even after a timeout, to bound memory.
 		defer held.release()
+		defer reserved.release()
 		var res result
 		defer func() {
 			if p := recover(); p != nil {
 				slog.Error("Handler panicked", "contentType", req.ContentType, "panic", p, "stack", string(debug.Stack()))
 				res = result{err: fmt.Errorf("quicklook: handler panicked: %v", p)}
+			}
+			if r.freeMemory != nil {
+				r.freeMemory()
 			}
 			done <- res
 		}()
@@ -226,11 +247,16 @@ func run[T any](ctx context.Context, r *registry, req *Request, fn func(context.
 
 	select {
 	case res := <-done:
+		if res.err != nil && ctx.Err() != nil {
+			return zero, fmt.Errorf("quicklook: waiting for handler: %w", context.Cause(ctx))
+		}
 		return res.value, res.err
 	case <-ctx.Done():
+		// Otherwise a stuck handler would keep others from decoding.
+		reserved.release()
 		if held.timeOut() && r.onStuck != nil {
 			r.onStuck()
 		}
-		return zero, fmt.Errorf("quicklook: waiting for handler: %w", ctx.Err())
+		return zero, fmt.Errorf("quicklook: waiting for handler: %w", context.Cause(ctx))
 	}
 }

@@ -28,9 +28,9 @@ var provider Provider
 // trimSize is the heap size above which memory is returned to the system.
 const trimSize = 64 << 20
 
-// trim returns garbage from large images to the system. macOS suspends an extension soon after it
+// Trim returns garbage from large images to the system. macOS suspends an extension soon after it
 // replies, so this has to finish before the reply.
-func trim() {
+func Trim() {
 	samples := []metrics.Sample{
 		{Name: "/memory/classes/heap/objects:bytes"},
 		{Name: "/memory/classes/heap/free:bytes"},
@@ -187,7 +187,7 @@ func reply(fn func(*pinned) (C.gql_reply, error)) (out C.gql_reply) {
 		}
 	}()
 	out, err := fn(p)
-	trim()
+	Trim() // converting an image can leave a copy
 	if err != nil {
 		p.Unpin()
 		return C.gql_reply{error: C.CString(err.Error())}

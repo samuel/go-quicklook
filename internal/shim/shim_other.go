@@ -13,5 +13,8 @@ func Run(Provider) int { panic("shim: not supported on this platform") }
 // ShowApp returns false because apps require macOS and cgo.
 func ShowApp() bool { return false }
 
+// Trim does nothing.
+func Trim() {}
+
 // LogWriter returns a writer that discards everything.
 func LogWriter() io.Writer { return io.Discard }

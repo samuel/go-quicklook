@@ -64,6 +64,7 @@ func Main() {
 	for _, contentType := range defaultRegistry.missing(ext) {
 		slog.Error("No handler for a content type in Info.plist", "point", ext.Point, "contentType", contentType)
 	}
+	defaultRegistry.freeMemory = shim.Trim
 	defaultRegistry.onStuck = func() {
 		slog.Error("Exiting because every handler is stuck")
 		os.Exit(1)
