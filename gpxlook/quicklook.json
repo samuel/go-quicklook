@@ -1,0 +1,19 @@
+{
+  "name": "GPXLook",
+  "bundleID": "com.descolada.GPXLook",
+  "version": "1.0.0",
+  "minimumOS": "13.0",
+  "types": [
+    {
+      "id": "com.topografix.gpx",
+      "declare": "imported",
+      "description": "GPS Exchange Format",
+      "extensions": ["gpx"],
+      "mimeTypes": ["application/gpx+xml"],
+      "conformsTo": ["public.xml"],
+      "referenceURL": "https://www.topografix.com/gpx.asp",
+      "preview": true,
+      "thumbnail": true
+    }
+  ]
+}

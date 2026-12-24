@@ -17,7 +17,8 @@ a handler for each file type and calls Main:
     }
 
 ImageHandler covers image formats. Other handlers can return an image, a document (PDF, HTML, XML,
-plain text, or RTF), or a file that Quick Look supports. See the package documentation.
+plain text, or RTF), or a file that Quick Look supports. HTML can include images with ImageAttachment.
+See the package documentation.
 
 Handlers run on any platform with Render and RenderThumbnail, which is useful for tests. The
 extensions require macOS 12 or later and cgo.
@@ -83,11 +84,30 @@ The log/slog output of an extension goes to the unified log:
 
     log stream --predicate 'subsystem == "com.example.MyPlugin.preview"'
 
-Example
--------
+Troubleshooting
+---------------
 
-retrolook is a plugin for old graphics formats: PCX, PaintShop Pro, MacPaint, and ANSI art. It also
-declares Z80 assembly files as source code so that macOS shows them as text. It's a separate module so
-that this package has no dependencies. To install it:
+Quick Look doesn't report why it ignores an extension. Start with "goql doctor FILE", which checks the
+installation, signature, registration, and the type of the file, and looks for other extensions that
+support the same type. If it finds no problems:
+
+  - Use "goql render FILE" to check the handler.
+  - Read the log for errors.
+  - Remove other copies of the app. macOS can use any copy with the same bundle identifier.
+  - After changing who signs the app, macOS may ask for permission to use its existing data. Previews
+    wait until you answer.
+
+Extensions run in a sandbox. They can read the file being previewed and write to os.TempDir, but
+can't open other files or use the network.
+
+Examples
+--------
+
+retrolook shows old graphics formats: PCX, PaintShop Pro, MacPaint, and ANSI art. It also declares Z80
+assembly files as source code so that macOS shows them as text.
+
+gpxlook shows GPS tracks as an HTML page with a drawing and statistics.
+
+They're separate modules so that this package has no dependencies. To install one:
 
     goql install -C retrolook

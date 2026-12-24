@@ -1,9 +1,11 @@
 package quicklook
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
+	"image/png"
 )
 
 // Content types supported by [DataPreview]. Quick Look also accepts encoded images, such as
@@ -47,6 +49,18 @@ type DataPreview struct {
 type Attachment struct {
 	ContentType string // uniform type identifier
 	Data        []byte
+}
+
+// ImageAttachment returns an attachment with the image encoded as PNG.
+func ImageAttachment(m image.Image) (Attachment, error) {
+	if err := validateImage(m); err != nil {
+		return Attachment{}, err
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, m); err != nil {
+		return Attachment{}, err
+	}
+	return Attachment{ContentType: "public.png", Data: b.Bytes()}, nil
 }
 
 // FilePreview displays a file in a format that Quick Look supports, including audio and video.
