@@ -17,9 +17,9 @@ import (
 // AdHoc is the identity for signing without a certificate.
 const AdHoc = "-"
 
-// Builder builds and installs a plugin.
+// Builder builds and installs an app.
 type Builder struct {
-	Dir      string // directory of the plugin's main package and manifest
+	Dir      string // directory of the main package and manifest
 	Manifest *Manifest
 	// Identity is the certificate to sign with, as accepted by codesign. If it's empty then the
 	// first Apple Development certificate is used, or ad hoc signing if there isn't one.
@@ -29,7 +29,7 @@ type Builder struct {
 	Log    io.Writer
 }
 
-// NewBuilder returns a builder for the plugin in a directory.
+// NewBuilder returns a builder for the project in a directory.
 func NewBuilder(dir string, log io.Writer) (*Builder, error) {
 	m, err := LoadManifest(dir)
 	if err != nil {
@@ -64,12 +64,12 @@ func requireMacOS() error {
 }
 
 // Build creates the app in a directory and returns its path. It replaces an app that was built from
-// the same plugin.
+// the same project.
 func (b *Builder) Build(ctx context.Context, outDir string) (string, error) {
 	if err := requireMacOS(); err != nil {
 		return "", err
 	}
-	// The compiler runs in the plugin's directory.
+	// The compiler runs in the project's directory.
 	outDir, err := filepath.Abs(outDir)
 	if err != nil {
 		return "", err
@@ -107,7 +107,7 @@ func (b *Builder) Build(ctx context.Context, outDir string) (string, error) {
 	return dest, nil
 }
 
-// checkReplace returns an error if the path exists and isn't this plugin's app.
+// checkReplace returns an error if the path exists and isn't this project's app.
 func (b *Builder) checkReplace(ctx context.Context, app string) error {
 	if _, err := os.Lstat(app); errors.Is(err, os.ErrNotExist) {
 		return nil

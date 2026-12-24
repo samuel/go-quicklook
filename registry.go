@@ -33,7 +33,60 @@ type registry struct {
 	mu       sync.RWMutex
 	handlers map[string]Handler
 	limits   Limits
-	slots    chan struct{} // nil when there's no limit
+	slots    *slots // nil when there's no limit
+
+	// onStuck is called when timed out handlers hold every slot, so no other handler can run.
+	onStuck func()
+}
+
+// slots limits the number of handlers that run at the same time.
+type slots struct {
+	sem chan struct{}
+
+	mu    sync.Mutex
+	stuck int // slots held by handlers that timed out
+}
+
+// slot is held by one handler. The zero value has no limit.
+type slot struct {
+	slots *slots
+	state slotState // protected by slots.mu
+}
+
+type slotState int
+
+const (
+	slotRunning slotState = iota
+	slotTimedOut
+	slotReleased
+)
+
+// timeOut records that nothing waits for the handler. It returns true if that's so for every slot.
+func (s *slot) timeOut() bool {
+	if s.slots == nil {
+		return false
+	}
+	s.slots.mu.Lock()
+	defer s.slots.mu.Unlock()
+	if s.state != slotRunning {
+		return false
+	}
+	s.state = slotTimedOut
+	s.slots.stuck++
+	return s.slots.stuck == cap(s.slots.sem)
+}
+
+func (s *slot) release() {
+	if s.slots == nil {
+		return
+	}
+	s.slots.mu.Lock()
+	if s.state == slotTimedOut {
+		s.slots.stuck--
+	}
+	s.state = slotReleased
+	s.slots.mu.Unlock()
+	<-s.slots.sem
 }
 
 func newRegistry() *registry {
@@ -63,7 +116,7 @@ func (r *registry) setLimits(l Limits) {
 	r.limits = l.withDefaults()
 	r.slots = nil
 	if r.limits.Concurrent > 0 {
-		r.slots = make(chan struct{}, r.limits.Concurrent)
+		r.slots = &slots{sem: make(chan struct{}, r.limits.Concurrent)}
 	}
 }
 
@@ -145,12 +198,13 @@ func run[T any](ctx context.Context, r *registry, req *Request, fn func(context.
 
 	if slots != nil {
 		select {
-		case slots <- struct{}{}:
+		case slots.sem <- struct{}{}:
 		case <-ctx.Done():
 			return zero, fmt.Errorf("quicklook: waiting for other files: %w", ctx.Err())
 		}
 	}
 
+	held := &slot{slots: slots}
 	type result struct {
 		value T
 		err   error
@@ -158,11 +212,7 @@ func run[T any](ctx context.Context, r *registry, req *Request, fn func(context.
 	done := make(chan result, 1)
 	go func() {
 		// The slot is held until the handler returns, even after a timeout, to bound memory.
-		defer func() {
-			if slots != nil {
-				<-slots
-			}
-		}()
+		defer held.release()
 		var res result
 		defer func() {
 			if p := recover(); p != nil {
@@ -178,6 +228,9 @@ func run[T any](ctx context.Context, r *registry, req *Request, fn func(context.
 	case res := <-done:
 		return res.value, res.err
 	case <-ctx.Done():
+		if held.timeOut() && r.onStuck != nil {
+			r.onStuck()
+		}
 		return zero, fmt.Errorf("quicklook: waiting for handler: %w", ctx.Err())
 	}
 }

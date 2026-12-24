@@ -29,7 +29,7 @@ func main() {
 See the [package documentation](https://pkg.go.dev/samuelks.com/quicklook) for details.
 
 Handlers run on any platform with `Render` and `RenderThumbnail`, which is useful for tests. The
-extensions require macOS 12 or later and cgo.
+extensions require macOS 13 or later and cgo.
 
 Limits on file size, image size, time, and concurrency apply to every handler. Change them with
 `SetLimits`.
@@ -47,14 +47,14 @@ To start a new project in the current directory, with a handler that shows `.foo
 
 ```sh
 goql init -id com.example.MyApp -ext foo
-go mod init example.com/myapp
-go mod tidy
 goql install
 ```
 
+`goql init` names the module after the directory. Change the name with `go mod edit -module`.
+
 | Command          | Description                                                  |
 | ---------------- | ------------------------------------------------------------ |
-| `goql init`      | Create `quicklook.json` and `main.go`                        |
+| `goql init`      | Create `quicklook.json`, `main.go`, and `go.mod`             |
 | `goql render`    | Run a handler on a file and save the result                  |
 | `goql install`   | Build the app and install it in `~/Applications`             |
 | `goql doctor`    | Find out why there's no preview                              |

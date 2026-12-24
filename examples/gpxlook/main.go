@@ -1,4 +1,4 @@
-// Command gpxlook is a Quick Look plugin that shows GPS tracks as a page with a drawing and
+// Command gpxlook is a Quick Look extension that shows GPS tracks as a page with a drawing and
 // statistics.
 package main
 

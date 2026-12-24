@@ -1,6 +1,6 @@
 // Package quicklook implements macOS Quick Look preview and thumbnail extensions in Go.
 //
-// A plugin registers a [Handler] for each file type it supports and then calls [Main]:
+// A program registers a [Handler] for each file type it supports and then calls [Main]:
 //
 //	func main() {
 //		quicklook.Handle("com.example.pcx", quicklook.ImageHandler(pcx.Decode, pcx.DecodeConfig))
@@ -21,7 +21,9 @@ import (
 // supported. Handlers are called concurrently.
 //
 // The context is canceled when the time limit is reached. The result is then ignored, but the
-// handler keeps running until it returns, so slow handlers should check the context.
+// handler keeps running until it returns, so slow handlers should check the context. An extension
+// exits if [Limits].Concurrent handlers are running past the time limit, and macOS starts it again
+// for the next file.
 type Handler struct {
 	Preview func(context.Context, *Request) (Preview, error)
 	// Thumbnail returns an image of any size, which is scaled to fit the request.

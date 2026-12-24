@@ -1,4 +1,4 @@
-// Command example is a plugin for testing the build tool.
+// Command example is an extension for testing the build tool.
 package main
 
 import (

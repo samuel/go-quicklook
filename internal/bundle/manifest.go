@@ -14,12 +14,12 @@ import (
 	"strings"
 )
 
-// ManifestName is the name of the manifest file in a plugin's directory.
+// ManifestName is the name of the manifest file in a project's directory.
 const ManifestName = "quicklook.json"
 
 const defaultMinimumOS = "13.0"
 
-// Manifest describes a plugin.
+// Manifest describes an app and its extensions.
 type Manifest struct {
 	Name      string `json:"name"`
 	BundleID  string `json:"bundleID"`
@@ -35,11 +35,11 @@ type Declare string
 // Values for Declare.
 const (
 	DeclareImported Declare = "imported" // defined by someone else
-	DeclareExported Declare = "exported" // defined by the plugin's author
+	DeclareExported Declare = "exported" // defined by the app's author
 	DeclareNone     Declare = "none"     // already declared by the system or another app
 )
 
-// Type is a file type that the plugin supports. If neither Preview nor Thumbnail is set then the type
+// Type is a file type that the app supports. If neither Preview nor Thumbnail is set then the type
 // is only declared, which is enough for the system to preview a type that conforms to one it supports,
 // such as public.source-code.
 type Type struct {
@@ -54,7 +54,7 @@ type Type struct {
 	Thumbnail    bool     `json:"thumbnail"`
 }
 
-// LoadManifest reads and validates the manifest in a plugin's directory.
+// LoadManifest reads and validates the manifest in a project's directory.
 func LoadManifest(dir string) (*Manifest, error) {
 	path := filepath.Join(dir, ManifestName)
 	b, err := os.ReadFile(path)
@@ -100,15 +100,15 @@ func (m *Manifest) Validate() error {
 		fail("name %q must start with a letter or digit and contain only letters, digits, spaces, and ._-", m.Name)
 	}
 	if !identifierRE.MatchString(m.BundleID) {
-		fail("bundleID %q must look like com.example.MyPlugin", m.BundleID)
+		fail("bundleID %q must look like com.example.MyApp", m.BundleID)
 	}
 	if !versionRE.MatchString(m.Version) {
 		fail("version %q must look like 1.0.0", m.Version)
 	}
 	if !versionRE.MatchString(m.MinimumOS) {
 		fail("minimumOS %q must look like %s", m.MinimumOS, defaultMinimumOS)
-	} else if major, _ := strconv.Atoi(strings.Split(m.MinimumOS, ".")[0]); major < 12 {
-		fail("minimumOS %s is too old: previews require macOS 12", m.MinimumOS)
+	} else if major, _ := strconv.Atoi(strings.Split(m.MinimumOS, ".")[0]); major < 13 {
+		fail("minimumOS %s is too old: Go requires macOS 13", m.MinimumOS)
 	}
 	if len(m.extensions()) == 0 {
 		fail("types must have at least one type with preview or thumbnail set to true")

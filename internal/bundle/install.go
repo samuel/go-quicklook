@@ -36,7 +36,7 @@ func (b *Builder) Install(ctx context.Context) (string, error) {
 	if err := b.checkReplace(ctx, dest); err != nil {
 		return "", err
 	}
-	// Build outside of the plugin's directory so that there's no second copy for macOS to find.
+	// Build outside of the project's directory so that there's no second copy for macOS to find.
 	tmp, err := os.MkdirTemp("", "goql-")
 	if err != nil {
 		return "", err
@@ -73,7 +73,7 @@ func (b *Builder) Install(ctx context.Context) (string, error) {
 	if err := b.register(ctx, dest); err != nil {
 		return "", err
 	}
-	// Files can have a cached thumbnail from before the plugin was installed.
+	// Files can have a cached thumbnail from before the app was installed.
 	for _, args := range [][]string{{"-r"}, {"-r", "cache"}} {
 		if _, err := output(ctx, "qlmanage", args...); err != nil {
 			return "", err

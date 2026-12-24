@@ -1,4 +1,4 @@
-// Command retrolook is a Quick Look plugin for old graphics formats.
+// Command retrolook is a Quick Look extension for old graphics formats.
 package main
 
 import (

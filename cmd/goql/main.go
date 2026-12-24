@@ -1,4 +1,4 @@
-// Command goql builds, installs, and debugs Quick Look plugins written with samuelks.com/quicklook.
+// Command goql builds, installs, and debugs Quick Look extensions written with samuelks.com/quicklook.
 package main
 
 import (
@@ -15,15 +15,15 @@ import (
 
 const usage = `Usage: goql <command> [flags] [arguments]
 
-Run it in the directory with the plugin's main package and quicklook.json, or use -C.
+Run it in the directory with the main package and quicklook.json, or use -C.
 
 Commands:
-  init       create a manifest and main.go
+  init       create a manifest, main.go, and go.mod
   build      build and sign the app
   install    build the app and install it in ~/Applications
   uninstall  remove the installed app
   render     run a handler on a file without Quick Look and save the result
-  doctor     find out why Quick Look doesn't use the plugin
+  doctor     find out why Quick Look doesn't use the extensions
 
 Use "goql <command> -h" for the flags of a command.
 `
@@ -63,7 +63,7 @@ func newFlags(command, args string) (*flag.FlagSet, *string) {
 		fmt.Fprintf(os.Stderr, "Usage: goql %s [flags] %s\n", command, args)
 		flags.PrintDefaults()
 	}
-	return flags, flags.String("C", ".", "directory of the plugin")
+	return flags, flags.String("C", ".", "directory of the project")
 }
 
 // parse parses the flags and checks the number of arguments. It exits if they're wrong.
@@ -75,10 +75,10 @@ func parse(flags *flag.FlagSet, args []string, minArgs, maxArgs int) {
 	}
 }
 
-func initCommand(_ context.Context, args []string) error {
+func initCommand(ctx context.Context, args []string) error {
 	flags, dir := newFlags("init", "")
 	name := flags.String("name", "", "name of the app (default is the name of the directory)")
-	id := flags.String("id", "", "bundle identifier, such as com.example.MyPlugin (required)")
+	id := flags.String("id", "", "bundle identifier, such as com.example.MyApp (required)")
 	ext := flags.String("ext", "example", "file extension to support")
 	parse(flags, args, 0, 0)
 	if *id == "" {
@@ -95,12 +95,21 @@ func initCommand(_ context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("Created %s and main.go\n", bundle.ManifestName)
+	module, err := bundle.InitModule(ctx, *dir, bundle.LibraryVersion())
+	if err != nil {
+		return fmt.Errorf("creating the module: %w", err)
+	}
+	if module != "" {
+		fmt.Printf("Created go.mod for %s\n", module)
+	} else {
+		fmt.Println("Using the existing module: run go mod tidy to add the library")
+	}
 	return nil
 }
 
 func buildCommand(ctx context.Context, args []string) error {
 	flags, dir := newFlags("build", "")
-	out := flags.String("o", "", "output directory (default is build in the plugin's directory)")
+	out := flags.String("o", "", "output directory (default is build in the project's directory)")
 	arch := flags.String("arch", "universal", "architecture: arm64, amd64, or universal")
 	identity := identityFlag(flags)
 	parse(flags, args, 0, 0)

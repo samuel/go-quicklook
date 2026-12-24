@@ -177,6 +177,37 @@ func TestTimeoutAndConcurrency(t *testing.T) {
 	})
 }
 
+func TestStuckHandlers(t *testing.T) {
+	path := writeFile(t, "a", []byte("x"))
+	synctest.Test(t, func(t *testing.T) {
+		delay := 3 * time.Second
+		r := previewOnly(func(context.Context, *Request) (Preview, error) {
+			time.Sleep(delay)
+			return &DataPreview{ContentType: TypePlainText}, nil
+		})
+		r.setLimits(Limits{Concurrent: 2, Time: time.Second})
+		stuck := 0
+		r.onStuck = func() { stuck++ }
+		request := func() {
+			if _, err := r.preview(t.Context(), &Request{Path: path, ContentType: testType}); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("got %v", err)
+			}
+		}
+		// The first handler returns before the second times out.
+		request()
+		time.Sleep(3 * time.Second)
+		request()
+		if stuck != 0 {
+			t.Error("reported as stuck with a free slot")
+		}
+		request()
+		if stuck != 1 {
+			t.Errorf("reported %d times, want 1", stuck)
+		}
+		time.Sleep(delay)
+	})
+}
+
 func TestNotSupported(t *testing.T) {
 	r := previewOnly(func(context.Context, *Request) (Preview, error) { return nil, nil })
 	if _, err := r.preview(t.Context(), &Request{ContentType: "other"}); !errors.Is(err, ErrNotSupported) {

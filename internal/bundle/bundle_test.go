@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"archive/zip"
 	"bytes"
 	"flag"
 	"os"
@@ -70,7 +71,7 @@ func TestManifestValidation(t *testing.T) {
 		{`"name": "A"`, `"name": "../A"`, "name"},
 		{`com.example.a"`, `example"`, "bundleID"},
 		{`"1.0"`, `"v1"`, "version"},
-		{`"version"`, `"minimumOS": "11.0", "version"`, "too old"},
+		{`"version"`, `"minimumOS": "12.0", "version"`, "too old"},
 		{`"version"`, `"extra": 1, "version"`, "unknown field"},
 		{`"com.example.t"`, `"dyn.abc"`, "dynamic"},
 		{`"com.example.t"`, `"public.data"`, "too general"},
@@ -106,7 +107,7 @@ func TestParseRegistrations(t *testing.T) {
 
 func TestInit(t *testing.T) {
 	dir := t.TempDir()
-	if err := Init(dir, "My Plugin", "com.example.My-Plugin", ".foo"); err != nil {
+	if err := Init(dir, "My App", "com.example.My-App", ".foo"); err != nil {
 		t.Fatal(err)
 	}
 	m, err := LoadManifest(dir)
@@ -120,8 +121,74 @@ func TestInit(t *testing.T) {
 	if !strings.Contains(string(src), `"`+m.Types[0].ID+`"`) {
 		t.Errorf("main.go doesn't handle %s", m.Types[0].ID)
 	}
-	if err := Init(dir, "My Plugin", "com.example.My-Plugin", "foo"); err == nil {
+	if err := Init(dir, "My App", "com.example.My-App", "foo"); err == nil {
 		t.Error("overwrote existing files")
+	}
+}
+
+func TestInitModule(t *testing.T) {
+	// Serve a small module instead of using the network.
+	proxy := t.TempDir()
+	versions := filepath.Join(proxy, filepath.FromSlash(libraryPath), "@v")
+	if err := os.MkdirAll(versions, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const gomod = "module " + libraryPath + "\n"
+	var archive bytes.Buffer
+	zw := zip.NewWriter(&archive)
+	for name, content := range map[string]string{"go.mod": gomod, "a.go": "package quicklook\n"} {
+		w, err := zw.Create(libraryPath + "@v1.2.3/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"list": "v1.2.3\n", "v1.2.3.info": `{"Version":"v1.2.3"}`, "v1.2.3.mod": gomod, "v1.2.3.zip": archive.String(),
+	} {
+		if err := os.WriteFile(filepath.Join(versions, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("GOPROXY", "file://"+filepath.ToSlash(proxy))
+	t.Setenv("GOPRIVATE", "")
+	t.Setenv("GONOPROXY", "")
+	t.Setenv("GOSUMDB", "off")
+	t.Setenv("GOWORK", "off")
+	t.Setenv("GOMODCACHE", t.TempDir())
+	t.Setenv("GOFLAGS", "-modcacherw") // so that the cache can be deleted
+
+	dir := filepath.Join(t.TempDir(), "My App")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := "package main\n\nimport _ \"" + libraryPath + "\"\n\nfunc main() {}\n"
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"example.com/my-app", ""} { // the second time there's already a module
+		got, err := InitModule(t.Context(), dir, "v1.2.3")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("module = %q, want %q", got, want)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "require "+libraryPath+" v1.2.3\n") {
+		t.Errorf("go.mod:\n%s", b)
+	}
+	if got := modulePath("_é"); got != "example.com/app" {
+		t.Errorf("modulePath = %q", got)
 	}
 }
 
@@ -130,7 +197,7 @@ func TestBuild(t *testing.T) {
 		t.Skip("requires macOS")
 	}
 	if testing.Short() {
-		t.Skip("compiles a plugin")
+		t.Skip("compiles an app")
 	}
 	b, err := NewBuilder("testdata/example", t.Output())
 	if err != nil {

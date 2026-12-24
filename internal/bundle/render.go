@@ -11,7 +11,7 @@ import (
 	"samuelks.com/quicklook"
 )
 
-// Render builds the plugin for this computer and runs a handler without Quick Look. The result is
+// Render builds the project for this computer and runs a handler without Quick Look. The result is
 // written to out, or to the current directory if it's empty. The type is found from the file's
 // extension if contentType is empty.
 func (b *Builder) Render(ctx context.Context, path, contentType string, thumbnail int, out string) error {
@@ -28,7 +28,7 @@ func (b *Builder) Render(ctx context.Context, path, contentType string, thumbnai
 	}
 	defer os.RemoveAll(tmp) //nolint:errcheck // nothing to do about a leftover temporary directory
 
-	binary := filepath.Join(tmp, "plugin")
+	binary := filepath.Join(tmp, "binary")
 	build := exec.CommandContext(ctx, "go", "build", "-o", binary, ".")
 	build.Dir = b.Dir
 	build.Stdout, build.Stderr = b.Log, b.Log
