@@ -216,6 +216,27 @@ func TestInitModule(t *testing.T) {
 	}
 }
 
+const requireLibrary = "\nrequire " + libraryPath + " v0.1.1\n"
+
+func TestCheckLibraryVersion(t *testing.T) {
+	for _, tc := range []struct{ library, program, want string }{
+		{"v0.1.0", "v0.1.0", ""},
+		{"v0.1.0", "v0.3.0", ""},
+		{"v0.2.9", "v0.2.0", ""},
+		{"v0.2.1-0.20261224165753-07836aaccd03", "v0.2.0", ""},
+		{"", "v0.2.0", ""},
+		{"v9.0.0", "latest", ""},
+		{"v0.3.0", "v0.2.9", "go install " + libraryPath + "/cmd/goql@v0.3.0"},
+		{"v1.0.0", "v0.9.0", "newer than this version"},
+		{"v0.0.0-20261224165753-07836aaccd03", "v0.2.0", "needs " + oldestLibrary},
+	} {
+		err := checkLibraryVersion(tc.library, tc.program)
+		if (err == nil) != (tc.want == "") || (err != nil && !strings.Contains(err.Error(), tc.want)) {
+			t.Errorf("library %q with goql %q: got %v, want %q", tc.library, tc.program, err, tc.want)
+		}
+	}
+}
+
 func TestFetch(t *testing.T) {
 	manifest, err := os.ReadFile("testdata/example/quicklook.json")
 	if err != nil {
@@ -223,7 +244,15 @@ func TestFetch(t *testing.T) {
 	}
 	const program = "package main\n\nfunc main() {}\n"
 	serveModules(t, map[string]string{
-		"example.com/app@v1.0.0/go.mod":                   "module example.com/app\n",
+		libraryPath + "@v0.1.1/go.mod":                    "module " + libraryPath + "\n",
+		libraryPath + "@v0.0.1/go.mod":                    "module " + libraryPath + "\n",
+		"example.com/app@v1.0.0/go.mod":                   "module example.com/app\n" + requireLibrary,
+		"example.com/unrelated@v1.0.0/go.mod":             "module example.com/unrelated\n",
+		"example.com/unrelated@v1.0.0/main.go":            program,
+		"example.com/unrelated@v1.0.0/" + ManifestName:    string(manifest),
+		"example.com/old@v1.0.0/go.mod":                   "module example.com/old\n\nrequire " + libraryPath + " v0.0.1\n",
+		"example.com/old@v1.0.0/main.go":                  program,
+		"example.com/old@v1.0.0/" + ManifestName:          string(manifest),
 		"example.com/app@v1.0.0/cmd/look/main.go":         program,
 		"example.com/app@v1.0.0/cmd/look/" + ManifestName: string(manifest),
 		"example.com/app@v1.0.0/plain/main.go":            program,
@@ -254,6 +283,8 @@ func TestFetch(t *testing.T) {
 		"example.com/app/missing":         "does not contain package",
 		"example.com/app/cmd/look@v2.0.0": "v2.0.0",
 		"example.com/replaced":            "replace directives",
+		"example.com/unrelated":           "doesn't use " + libraryPath,
+		"example.com/old":                 "needs v0.1.0 or later",
 		"./app":                           "local path",
 		"app":                             "must look like",
 		"example.com/app/...":             "must look like",
@@ -271,9 +302,9 @@ func TestFetchUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := make(map[string]string)
+	files := map[string]string{libraryPath + "@v0.1.1/go.mod": "module " + libraryPath + "\n"}
 	for _, version := range []string{"v1.0.0", "v1.1.0", "v1.2.0-beta.1"} {
-		files["example.com/app@"+version+"/go.mod"] = "module example.com/app\n"
+		files["example.com/app@"+version+"/go.mod"] = "module example.com/app\n" + requireLibrary
 		files["example.com/app@"+version+"/main.go"] = "package main\n\nfunc main() {}\n"
 		files["example.com/app@"+version+"/"+ManifestName] = string(manifest)
 	}

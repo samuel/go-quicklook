@@ -74,6 +74,9 @@ func (b *Builder) Build(ctx context.Context, outDir string) (string, error) {
 	if err := requireMacOS(); err != nil {
 		return "", err
 	}
+	if err := b.checkLibrary(ctx); err != nil {
+		return "", err
+	}
 	// The compiler runs in the project's directory.
 	outDir, err := filepath.Abs(outDir)
 	if err != nil {
@@ -129,6 +132,14 @@ func (b *Builder) checkReplace(ctx context.Context, app string) error {
 	return nil
 }
 
+// goEnv returns the environment for go commands. A published package doesn't use a workspace.
+func (b *Builder) goEnv() []string {
+	if b.Source != nil {
+		return append(os.Environ(), "GOWORK=off")
+	}
+	return os.Environ()
+}
+
 func (b *Builder) compile(ctx context.Context, tmp, out string) error {
 	// The build cache ignores MACOSX_DEPLOYMENT_TARGET so the flags are needed as well.
 	minVersion := "-mmacosx-version-min=" + b.Manifest.MinimumOS
@@ -146,7 +157,7 @@ func (b *Builder) compile(ctx context.Context, tmp, out string) error {
 		cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-ldflags=-s -w", "-o", binary, ".")
 		cmd.Dir = b.Dir
 		cmd.Stdout, cmd.Stderr = b.Log, b.Log
-		cmd.Env = append(os.Environ(),
+		cmd.Env = append(b.goEnv(),
 			"GOOS=darwin",
 			"GOARCH="+arch,
 			"CGO_ENABLED=1",
@@ -154,9 +165,6 @@ func (b *Builder) compile(ctx context.Context, tmp, out string) error {
 			cgoFlags("CGO_CFLAGS"),
 			cgoFlags("CGO_LDFLAGS"),
 		)
-		if b.Source != nil {
-			cmd.Env = append(cmd.Env, "GOWORK=off")
-		}
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("go build: %w", err)
 		}

@@ -108,7 +108,7 @@ func fetch(ctx context.Context, tmp, pkg string, versions []string) (*Builder, e
 		return nil, err
 	}
 	b.Source = &Source{Package: pkg, Version: info.Module.Version, Sum: module.Sum}
-	return b, nil
+	return b, b.checkLibrary(ctx)
 }
 
 // goOutput runs a go command in a directory, ignoring workspaces.
