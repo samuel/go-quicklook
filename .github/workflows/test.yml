@@ -56,6 +56,10 @@ jobs:
           go-version: stable
           cache-dependency-path: "**/go.sum"
       - run: go test -run TestQuickLook -v -artifacts -outputdir "$RUNNER_TEMP" ./internal/bundle -quicklook
+      - if: always()
+        run: |
+          log show --last 5m --style compact --predicate 'eventMessage contains "GQLPROBE"' | tail -3
+          clang -fobjc-arc -framework AppKit -framework Quartz -framework WebKit internal/bundle/testdata/probe.m -o "$RUNNER_TEMP/probe" && "$RUNNER_TEMP/probe"
       # Pictures of the image and PDF previews.
       - uses: actions/upload-artifact@v7
         if: always()
