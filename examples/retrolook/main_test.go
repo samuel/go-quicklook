@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -117,7 +118,6 @@ func renderText(t *testing.T, text string) (quicklook.Preview, error) {
 func TestANSITooLarge(t *testing.T) {
 	for name, text := range map[string]string{
 		"cells":       strings.Repeat("\x1b[65535B", 1000) + "x",
-		"saved":       "\x1b[s" + strings.Repeat("\x1b[65535B", 10) + "\x1b[u" + "x",
 		"pixels":      "\x1b[60000;1Hx" + strings.Repeat("y", 79),
 		"line breaks": strings.Repeat("\n", 300_000) + "x",
 	} {
@@ -130,7 +130,20 @@ func TestANSITooLarge(t *testing.T) {
 	if _, err := renderText(t, "\x1b[0m"); err == nil {
 		t.Error("expected an error for a file without text")
 	}
-	if _, err := renderText(t, strings.Repeat("\x1b[500B\x1b[500A", 1000)+"x"); err != nil {
-		t.Errorf("moving up and down: %v", err)
+	for name, text := range map[string]string{
+		"moving up and down": strings.Repeat("\x1b[500B\x1b[500A", 1000) + "x",
+		"saved position":     "\x1b[s" + strings.Repeat("\x1b[65535B", 10) + "\x1b[ux",
+	} {
+		if _, err := renderText(t, text); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestANSICanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := renderANSI(ctx, "testdata/image.ans"); !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v", err)
 	}
 }

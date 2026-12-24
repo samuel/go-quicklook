@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,10 +15,7 @@ import (
 	"samuelks.com/quicklook"
 )
 
-const (
-	maxANSIFileSize = 16 << 20
-	maxANSICells    = 16 << 20
-)
+const maxANSIFileSize = 16 << 20
 
 func previewANSI(ctx context.Context, req *quicklook.Request) (quicklook.Preview, error) {
 	img, sauce, err := renderANSI(ctx, req.Path)
@@ -65,18 +63,13 @@ func renderANSI(ctx context.Context, path string) (*image.Paletted, *ansi.SAUCE,
 		return nil, nil, err
 	}
 	sauce, content := ansi.ParseSAUCE(b)
-	cfg := sauce.Apply(ansi.RendererConfig{ScreenWidth: 80})
-	seq, err := ansi.NewParser(bytes.NewReader(content), ansi.ParserConfig{}).ParseAll()
-	if err != nil {
-		return nil, nil, err
+	if !sauce.IsText() {
+		return nil, nil, ansi.ErrUnsupportedFormat
 	}
-	// The renderer allocates every row up to the lowest one that's drawn.
-	if rows := lastRow(seq, cfg.ScreenWidth); rows > maxANSICells/cfg.ScreenWidth {
-		return nil, nil, fmt.Errorf("%w: %d rows", quicklook.ErrTooLarge, rows)
-	}
-	cells, err := ansi.RenderSequence(seq, cfg)
+	r := &contextReader{ctx: ctx, r: bytes.NewReader(content)}
+	cells, err := ansi.RenderReader(r, sauce.Apply(ansi.RendererConfig{ScreenWidth: 80}))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, ansiError(err)
 	}
 	if cells.Width == 0 || cells.Height == 0 {
 		return nil, nil, errors.New("file has no text")
@@ -89,55 +82,29 @@ func renderANSI(ctx context.Context, path string) (*image.Paletted, *ansi.SAUCE,
 	if err := quicklook.CheckImageSize(ctx, cells.Width*cellWidth, cells.Height*opts.Font.Height); err != nil {
 		return nil, nil, err
 	}
-	return ansi.RenderImage(cells, opts), sauce, nil
+	img, err := ansi.RenderImage(cells, opts)
+	if err != nil {
+		return nil, nil, ansiError(err)
+	}
+	return img, sauce, nil
 }
 
-// lastRow returns the lowest row that the cursor reaches on a screen with a width.
-func lastRow(seq []ansi.Sequence, width int) int {
-	type position struct{ row, col int }
-	cur := position{1, 1}
-	var saved *position
-	last := 1
-	for _, s := range seq {
-		switch s := s.(type) {
-		case ansi.Character:
-			switch s.C {
-			case '\n':
-				cur.row++
-			case '\r':
-				cur.col = 1
-			default:
-				if cur.col++; cur.col > width {
-					cur = position{cur.row + 1, 1}
-				}
-			}
-		case ansi.CursorUp:
-			cur.row -= s.N
-		case ansi.CursorDown:
-			cur.row += s.N
-		case ansi.CursorForward:
-			cur.col += s.N
-		case ansi.CursorBackward:
-			cur.col -= s.N
-		case ansi.CursorNextLine:
-			cur = position{cur.row + s.N, 1}
-		case ansi.CursorPreviousLine:
-			cur = position{cur.row - s.N, 1}
-		case ansi.CursorColumn:
-			cur.col = s.Col
-		case ansi.MoveCursorTo:
-			cur = position{s.Row, s.Col}
-		case ansi.SaveCursorPosition:
-			p := cur
-			saved = &p
-		case ansi.RestoreCursorPosition:
-			if saved != nil {
-				cur = *saved
-			}
-		}
-		cur.row = max(cur.row, 1)
-		cur.col = min(max(cur.col, 1), width)
-		last = max(last, cur.row)
+func ansiError(err error) error {
+	if errors.Is(err, ansi.ErrImageTooLarge) {
+		return fmt.Errorf("%w: %w", quicklook.ErrTooLarge, err)
 	}
-	return last
+	return err
+}
+
+// contextReader stops rendering when the context is canceled.
+type contextReader struct {
+	ctx context.Context
+	r   io.ByteReader
+}
+
+func (r *contextReader) ReadByte() (byte, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.ReadByte()
 }
