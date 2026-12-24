@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        module: [., retrolook, gpxlook]
+        module: [., examples/retrolook, examples/gpxlook]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -39,5 +39,5 @@ jobs:
         with:
           go-version: stable
           cache-dependency-path: "**/go.sum"
-      - run: go run ./cmd/goql build -C retrolook -identity -
-      - run: go run ./cmd/goql build -C gpxlook -identity -
+      - run: go run ./cmd/goql build -C examples/retrolook -identity -
+      - run: go run ./cmd/goql build -C examples/gpxlook -identity -

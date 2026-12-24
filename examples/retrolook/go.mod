@@ -1,4 +1,4 @@
-module samuelks.com/quicklook/retrolook
+module samuelks.com/quicklook/examples/retrolook
 
 go 1.26.0
 
@@ -10,4 +10,4 @@ require (
 	samuelks.com/quicklook v0.0.0
 )
 
-replace samuelks.com/quicklook => ../
+replace samuelks.com/quicklook => ../../

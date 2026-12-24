@@ -103,11 +103,11 @@ can't open other files or use the network.
 Examples
 --------
 
-retrolook shows old graphics formats: PCX, PaintShop Pro, MacPaint, and ANSI art. It also declares Z80
-assembly files as source code so that macOS shows them as text.
+examples/retrolook shows old graphics formats: PCX, PaintShop Pro, MacPaint, and ANSI art. It also
+declares Z80 assembly files as source code so that macOS shows them as text.
 
-gpxlook shows GPS tracks as an HTML page with a drawing and statistics.
+examples/gpxlook shows GPS tracks as an HTML page with a drawing and statistics.
 
 They're separate modules so that this package has no dependencies. To install one:
 
-    goql install -C retrolook
+    goql install -C examples/retrolook
