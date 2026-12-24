@@ -142,6 +142,7 @@ func serveModules(t *testing.T, files map[string]string) {
 		}
 		modules[key][file] = content
 	}
+	versions := make(map[string]string)
 	for key, files := range modules {
 		path, version, _ := strings.Cut(key, "@")
 		var archive bytes.Buffer
@@ -162,8 +163,9 @@ func serveModules(t *testing.T, files map[string]string) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
+		versions[path] += version + "\n"
 		for name, content := range map[string]string{
-			"list": version + "\n", version + ".info": `{"Version":"` + version + `"}`,
+			"list": versions[path], version + ".info": `{"Version":"` + version + `"}`,
 			version + ".mod": files["go.mod"], version + ".zip": archive.String(),
 		} {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
@@ -231,7 +233,7 @@ func TestFetch(t *testing.T) {
 		"example.com/replaced@v1.0.0/" + ManifestName:     string(manifest),
 	})
 	for _, arg := range []string{"example.com/app/cmd/look", "example.com/app/cmd/look@v1.0.0"} {
-		b, cleanup, err := Fetch(t.Context(), arg, t.Output())
+		b, cleanup, err := Fetch(t.Context(), arg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -257,9 +259,37 @@ func TestFetch(t *testing.T) {
 		"example.com/app/...":             "must look like",
 		"example.com/app@":                "must look like",
 	} {
-		_, _, err := Fetch(t.Context(), arg, t.Output())
+		_, _, err := Fetch(t.Context(), arg)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %v, want %q", arg, err, want)
+		}
+	}
+}
+
+func TestFetchUpgrade(t *testing.T) {
+	manifest, err := os.ReadFile("testdata/example/quicklook.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := make(map[string]string)
+	for _, version := range []string{"v1.0.0", "v1.1.0", "v1.2.0-beta.1"} {
+		files["example.com/app@"+version+"/go.mod"] = "module example.com/app\n"
+		files["example.com/app@"+version+"/main.go"] = "package main\n\nfunc main() {}\n"
+		files["example.com/app@"+version+"/"+ManifestName] = string(manifest)
+	}
+	serveModules(t, files)
+	for installed, want := range map[string]string{
+		"v1.0.0":        "v1.1.0",
+		"v1.1.0":        "v1.1.0",
+		"v1.2.0-beta.1": "v1.2.0-beta.1", // newer than the latest release
+	} {
+		b, cleanup, err := FetchUpgrade(t.Context(), &Source{Package: "example.com/app", Version: installed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cleanup()
+		if b.Source.Version != want {
+			t.Errorf("upgraded %s to %s, want %s", installed, b.Source.Version, want)
 		}
 	}
 }
@@ -318,6 +348,26 @@ func TestBuild(t *testing.T) {
 	binary := filepath.Join(preview, "Contents", "MacOS", b.Manifest.Name)
 	if got := commandOutput(t, "otool", "-l", binary); !strings.Contains(got, "minos 13.0") {
 		t.Error("the binary doesn't use the minimum OS")
+	}
+
+	// Other apps are ignored.
+	if err := os.MkdirAll(filepath.Join(out, "Other.app", "Contents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	apps, err := appsIn(t.Context(), out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(apps) != 1 || apps[0].Path != filepath.Join(out, b.Manifest.AppName()) || apps[0].Name != b.Manifest.Name ||
+		apps[0].BundleID != b.Manifest.BundleID || apps[0].Version != b.Manifest.Version {
+		t.Fatalf("apps = %+v", apps)
+	}
+	if same, err := apps[0].SameTypes(b.Manifest); err != nil || !same {
+		t.Errorf("SameTypes = %t, %v for the same manifest", same, err)
+	}
+	b.Manifest.Types[0].Thumbnail = true
+	if same, err := apps[0].SameTypes(b.Manifest); err != nil || same {
+		t.Errorf("SameTypes = %t, %v after adding thumbnails", same, err)
 	}
 
 	b.Manifest.BundleID = "com.example.different"

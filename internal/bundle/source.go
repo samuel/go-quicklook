@@ -1,11 +1,6 @@
 package bundle
 
-import (
-	"context"
-	"encoding/json"
-	"fmt"
-	"path/filepath"
-)
+import "context"
 
 // sourceKey is the key for the source in the Info.plist of an app.
 const sourceKey = "GoqlSource"
@@ -22,15 +17,7 @@ func (s *Source) String() string { return s.Package + "@" + s.Version }
 // installedSource returns the source recorded in an app, or nil if it was built from a local
 // directory.
 func installedSource(ctx context.Context, app string) (*Source, error) {
-	out, err := output(ctx, "plutil", "-convert", "json", "-o", "-", filepath.Join(app, "Contents", "Info.plist"))
-	if err != nil {
-		return nil, err
-	}
-	var info struct {
-		Source *Source `json:"GoqlSource"`
-	}
-	if err := json.Unmarshal([]byte(out), &info); err != nil {
-		return nil, fmt.Errorf("parsing Info.plist: %w", err)
-	}
-	return info.Source, nil
+	var info struct{ GoqlSource *Source }
+	err := readPlist(ctx, infoPath(app), &info)
+	return info.GoqlSource, err
 }

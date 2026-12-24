@@ -32,8 +32,8 @@ func (b *Builder) CheckInstall(ctx context.Context) error {
 		return err
 	}
 	if installed.exists && (installed.source == nil || installed.source.Package != b.Source.Package) {
-		return fmt.Errorf("%s was built from %s, not %s: remove it first to install this one",
-			dest, describeSource(installed.source), b.Source.Package)
+		return fmt.Errorf("%s was built from %s, not %s: run goql uninstall %q first to install this one",
+			dest, DescribeSource(installed.source), b.Source.Package, b.Manifest.Name)
 	}
 
 	// macOS can use any app or extension with the same identifier.
@@ -79,7 +79,8 @@ func (b *Builder) installed(ctx context.Context) (installedApp, error) {
 	return installedApp{exists: true, source: src}, err
 }
 
-func describeSource(s *Source) string {
+// DescribeSource returns the source of an app for display.
+func DescribeSource(s *Source) string {
 	if s == nil {
 		return "a local directory"
 	}
@@ -94,10 +95,10 @@ func (b *Builder) Summary(ctx context.Context, w io.Writer) error {
 	}
 	var s strings.Builder
 	m := b.Manifest
-	fmt.Fprintf(&s, "Source:   %s\n", describeSource(b.Source))
+	fmt.Fprintf(&s, "Source:   %s\n", DescribeSource(b.Source))
 	fmt.Fprintf(&s, "App:      %s %s (%s)\n", m.Name, m.Version, m.BundleID)
 	if installed.exists {
-		fmt.Fprintf(&s, "Replaces: the installed app from %s\n", describeSource(installed.source))
+		fmt.Fprintf(&s, "Replaces: the installed app from %s\n", DescribeSource(installed.source))
 	}
 	s.WriteString("File types:\n")
 	for _, t := range m.Types {

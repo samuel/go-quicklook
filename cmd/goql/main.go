@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
+	"text/tabwriter"
 
 	"samuelks.com/quicklook/internal/bundle"
 )
@@ -24,7 +26,9 @@ Commands:
   init       create a manifest, main.go, and go.mod
   build      build and sign the app
   install    build the app, or a published one, and install it in ~/Applications
-  uninstall  remove the installed app
+  uninstall  remove an installed app
+  list       show the installed apps
+  upgrade    update apps that were installed from a published package
   render     run a handler on a file without Quick Look and save the result
   doctor     find out why Quick Look doesn't use the extensions
 
@@ -36,6 +40,8 @@ var commands = map[string]func(context.Context, []string) error{
 	"build":     buildCommand,
 	"install":   installCommand,
 	"uninstall": uninstallCommand,
+	"list":      listCommand,
+	"upgrade":   upgradeCommand,
 	"render":    renderCommand,
 	"doctor":    doctorCommand,
 }
@@ -59,13 +65,19 @@ func main() {
 	}
 }
 
-// newFlags returns the flags for a command and the value of -C.
-func newFlags(command, args string) (*flag.FlagSet, *string) {
+// newFlagSet returns the flags for a command.
+func newFlagSet(command, args string) *flag.FlagSet {
 	flags := flag.NewFlagSet(command, flag.ExitOnError)
 	flags.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: goql %s [flags] %s\n", command, args)
 		flags.PrintDefaults()
 	}
+	return flags
+}
+
+// newFlags returns the flags for a command that uses a project and the value of -C.
+func newFlags(command, args string) (*flag.FlagSet, *string) {
+	flags := newFlagSet(command, args)
 	return flags, flags.String("C", ".", "directory of the project")
 }
 
@@ -158,7 +170,7 @@ func installCommand(ctx context.Context, args []string) error {
 			return errors.New("-C can't be used with a package")
 		}
 		var cleanup func()
-		if b, cleanup, err = bundle.Fetch(ctx, pkg, os.Stderr); err == nil {
+		if b, cleanup, err = bundle.Fetch(ctx, pkg); err == nil {
 			defer cleanup()
 			err = confirmInstall(ctx, b, *yes)
 		}
@@ -191,18 +203,34 @@ func confirmInstall(ctx context.Context, b *bundle.Builder, yes bool) error {
 	}
 	fmt.Fprint(os.Stderr, "Build and install it? [y/N] ")
 	answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
+	if errors.Is(err, io.EOF) {
+		fmt.Fprintln(os.Stderr)
+	} else if err != nil {
 		return err
 	}
 	if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
-		return errors.New("not installed")
+		return errors.New("canceled")
 	}
 	return nil
 }
 
 func uninstallCommand(ctx context.Context, args []string) error {
-	flags, dir := newFlags("uninstall", "")
-	parse(flags, args, 0, 0)
+	flags, dir := newFlags("uninstall", "[NAME]")
+	parse(flags, args, 0, 1)
+	if name := flags.Arg(0); name != "" {
+		if *dir != "." {
+			return errors.New("-C can't be used with a name")
+		}
+		app, err := bundle.FindApp(ctx, name)
+		if err != nil {
+			return err
+		}
+		if err := app.Uninstall(ctx); err != nil {
+			return err
+		}
+		fmt.Println("Removed", filepath.Base(app.Path))
+		return nil
+	}
 	b, err := bundle.NewBuilder(*dir, os.Stderr)
 	if err != nil {
 		return err
@@ -216,6 +244,86 @@ func uninstallCommand(ctx context.Context, args []string) error {
 	} else {
 		fmt.Println(b.Manifest.AppName(), "isn't installed")
 	}
+	return nil
+}
+
+func listCommand(ctx context.Context, args []string) error {
+	parse(newFlagSet("list", ""), args, 0, 0)
+	apps, err := bundle.InstalledApps(ctx)
+	if err != nil {
+		return err
+	}
+	if len(apps) == 0 {
+		fmt.Fprintln(os.Stderr, "No apps are installed")
+		return nil
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	for _, app := range apps {
+		fmt.Fprintf(w, "%s\t%s\t%s\n", app.Name, app.Version, bundle.DescribeSource(app.Source)) //nolint:errcheck // reported by Flush
+	}
+	return w.Flush()
+}
+
+func upgradeCommand(ctx context.Context, args []string) error {
+	flags := newFlagSet("upgrade", "[NAME]")
+	identity := identityFlag(flags)
+	yes := flags.Bool("y", false, "upgrade without asking when the file types change")
+	parse(flags, args, 0, 1)
+	var apps []*bundle.App
+	if name := flags.Arg(0); name != "" {
+		app, err := bundle.FindApp(ctx, name)
+		if err != nil {
+			return err
+		}
+		if app.Source == nil {
+			return fmt.Errorf("%s was built from a local directory: run goql install there", app.Name)
+		}
+		apps = append(apps, app)
+	} else {
+		all, err := bundle.InstalledApps(ctx)
+		if err != nil {
+			return err
+		}
+		apps = slices.DeleteFunc(all, func(app *bundle.App) bool { return app.Source == nil })
+	}
+	var errs []error
+	for _, app := range apps {
+		if err := upgrade(ctx, app, *identity, *yes); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", app.Name, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func upgrade(ctx context.Context, app *bundle.App, identity string, yes bool) error {
+	b, cleanup, err := bundle.FetchUpgrade(ctx, app.Source)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	if b.Source.Version == app.Source.Version {
+		fmt.Printf("%s is up to date (%s)\n", app.Name, app.Source.Version)
+		return nil
+	}
+	if b.Manifest.Name != app.Name || b.Manifest.BundleID != app.BundleID {
+		return fmt.Errorf("%s is a different app, %s (%s): uninstall this one and install that version instead",
+			b.Source, b.Manifest.Name, b.Manifest.BundleID)
+	}
+	same, err := app.SameTypes(b.Manifest)
+	if err != nil {
+		return err
+	}
+	if !same {
+		fmt.Fprintf(os.Stderr, "The file types of %s changed.\n", app.Name)
+		if err := confirmInstall(ctx, b, yes); err != nil {
+			return err
+		}
+	}
+	b.Identity = identity
+	if _, err := b.Install(ctx); err != nil {
+		return err
+	}
+	fmt.Printf("Upgraded %s from %s to %s\n", app.Name, app.Source.Version, b.Source.Version)
 	return nil
 }
 

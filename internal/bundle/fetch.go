@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +14,7 @@ import (
 // Fetch downloads a published package, such as "example.com/a/cmd/b@v1.0.0", and returns a builder
 // for a copy of it. The version is the latest if there isn't one. Call the returned function to
 // delete the copy.
-func Fetch(ctx context.Context, arg string, log io.Writer) (*Builder, func(), error) {
+func Fetch(ctx context.Context, arg string) (*Builder, func(), error) {
 	pkg, version, ok := strings.Cut(arg, "@")
 	if !ok {
 		version = "latest"
@@ -26,12 +25,22 @@ func Fetch(ctx context.Context, arg string, log io.Writer) (*Builder, func(), er
 	case !strings.Contains(first, ".") || strings.HasPrefix(pkg, "-") || strings.Contains(pkg, "...") || version == "":
 		return nil, nil, fmt.Errorf("%q must look like example.com/package or example.com/package@v1.0.0", arg)
 	}
+	return fetchTemp(ctx, pkg, version)
+}
+
+// FetchUpgrade is like [Fetch] for the latest version of an installed app's package. It returns the
+// installed version if that's newer, such as when it's a commit after the latest release.
+func FetchUpgrade(ctx context.Context, src *Source) (*Builder, func(), error) {
+	return fetchTemp(ctx, src.Package, src.Version, "upgrade")
+}
+
+func fetchTemp(ctx context.Context, pkg string, versions ...string) (*Builder, func(), error) {
 	tmp, err := os.MkdirTemp("", "goql-")
 	if err != nil {
 		return nil, nil, err
 	}
 	cleanup := func() { os.RemoveAll(tmp) } //nolint:errcheck // nothing to do about a leftover temporary directory
-	b, err := fetch(ctx, tmp, pkg, version, log)
+	b, err := fetch(ctx, tmp, pkg, versions)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
@@ -39,7 +48,8 @@ func Fetch(ctx context.Context, arg string, log io.Writer) (*Builder, func(), er
 	return b, cleanup, nil
 }
 
-func fetch(ctx context.Context, tmp, pkg, version string, log io.Writer) (*Builder, error) {
+// fetch gets each version in order. The last one can be relative to the one before.
+func fetch(ctx context.Context, tmp, pkg string, versions []string) (*Builder, error) {
 	// Adding the package to an empty module finds the module that contains it.
 	work := filepath.Join(tmp, "work")
 	if err := os.Mkdir(work, 0o755); err != nil {
@@ -48,8 +58,10 @@ func fetch(ctx context.Context, tmp, pkg, version string, log io.Writer) (*Build
 	if _, err := goOutput(ctx, work, "mod", "init", "work"); err != nil {
 		return nil, err
 	}
-	if _, err := goOutput(ctx, work, "get", pkg+"@"+version); err != nil {
-		return nil, err
+	for _, version := range versions {
+		if _, err := goOutput(ctx, work, "get", pkg+"@"+version); err != nil {
+			return nil, err
+		}
 	}
 	var info struct {
 		Name, Dir string
@@ -89,7 +101,7 @@ func fetch(ctx context.Context, tmp, pkg, version string, log io.Writer) (*Build
 	if err := os.CopyFS(src, os.DirFS(module.Dir)); err != nil {
 		return nil, err
 	}
-	b, err := NewBuilder(filepath.Join(src, dir), log)
+	b, err := NewBuilder(filepath.Join(src, dir), os.Stderr)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("%s has no %s, so it isn't an app with Quick Look extensions", pkg, ManifestName)
 	} else if err != nil {

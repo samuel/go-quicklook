@@ -59,6 +59,8 @@ goql install
 | `goql install`   | Build the app and install it in `~/Applications`             |
 | `goql doctor`    | Find out why there's no preview                              |
 | `goql uninstall` | Remove the installed app                                     |
+| `goql list`      | Show the installed apps and where they came from             |
+| `goql upgrade`   | Update apps installed from a published package               |
 | `goql build`     | Only build the app, for arm64 and amd64                      |
 
 Use `goql <command> -h` for the flags of a command.
@@ -77,6 +79,14 @@ goql install example.com/someapp@v1.2.0
 
 It shows the source, the app, and its file types, and asks before building. Use `-y` to skip the
 question. A published app only replaces an app installed from the same package.
+
+```sh
+goql list
+goql upgrade              # every published app, or one with goql upgrade SomeApp
+goql uninstall SomeApp
+```
+
+An upgrade only asks if the file types of the app changed.
 
 Extensions and the app that contains them run in a sandbox, but an extension can read every file that
 it's asked to preview. Only install apps from people you trust.

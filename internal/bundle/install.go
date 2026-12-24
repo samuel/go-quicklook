@@ -16,11 +16,11 @@ const lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks
 
 // InstalledPath returns where Install puts the app.
 func (b *Builder) InstalledPath() (string, error) {
-	home, err := os.UserHomeDir()
+	dir, err := applicationsDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, "Applications", b.Manifest.AppName()), nil
+	return filepath.Join(dir, b.Manifest.AppName()), nil
 }
 
 // Install builds the app, copies it to ~/Applications, and waits for macOS to register its
@@ -46,7 +46,7 @@ func (b *Builder) Install(ctx context.Context) (string, error) {
 
 	if _, err := os.Stat(dest); err == nil {
 		b.warnSigner(ctx, dest, app)
-		if err := b.stop(ctx, dest); err != nil {
+		if err := stop(ctx, dest); err != nil {
 			return "", err
 		}
 		if err := os.RemoveAll(dest); err != nil {
@@ -89,7 +89,7 @@ func (b *Builder) warnSigner(ctx context.Context, installed, app string) {
 }
 
 // stop ends running extensions of an installed app.
-func (b *Builder) stop(ctx context.Context, app string) error {
+func stop(ctx context.Context, app string) error {
 	pattern := "^" + regexp.QuoteMeta(filepath.Join(app, "Contents", "PlugIns")+"/")
 	_, err := output(ctx, "pkill", "-f", pattern)
 	var exit *exec.ExitError
@@ -158,18 +158,25 @@ func (b *Builder) Uninstall(ctx context.Context) (bool, error) {
 	if err := b.checkReplace(ctx, app); err != nil {
 		return false, err
 	}
-	for _, e := range b.Manifest.extensions() {
-		if _, err := output(ctx, "pluginkit", "-r", extensionPath(app, e)); err != nil {
-			b.logf("Warning: %v", err)
+	return true, uninstall(ctx, app)
+}
+
+func uninstall(ctx context.Context, app string) error {
+	for _, e := range allExtensions() {
+		if path := extensionPath(app, e); exists(path) {
+			output(ctx, "pluginkit", "-r", path) //nolint:errcheck // it might not be registered
 		}
 	}
-	if _, err := output(ctx, lsregister, "-u", app); err != nil {
-		b.logf("Warning: %v", err)
+	output(ctx, lsregister, "-u", app) //nolint:errcheck // it might not be registered
+	if err := stop(ctx, app); err != nil {
+		return err
 	}
-	if err := b.stop(ctx, app); err != nil {
-		return false, err
-	}
-	return true, os.RemoveAll(app)
+	return os.RemoveAll(app)
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
 }
 
 // registration is an extension known to macOS.

@@ -73,22 +73,30 @@ type extension struct {
 
 func (e *extension) bundleID(m *Manifest) string { return m.BundleID + "." + e.name }
 
+// allExtensions returns the extensions that an app can have, without any types.
+func allExtensions() []*extension {
+	return []*extension{
+		{
+			name:  "preview",
+			label: "Previews",
+			point: "com.apple.quicklook.preview",
+			class: "GQLPreviewProvider",
+			attrs: dict{"QLIsDataBasedPreview": true, "QLSupportsSearchableItems": false},
+		},
+		{
+			name:  "thumbnail",
+			label: "Thumbnails",
+			point: "com.apple.quicklook.thumbnail",
+			class: "GQLThumbnailProvider",
+			attrs: dict{"QLThumbnailMinimumDimension": 0},
+		},
+	}
+}
+
 // extensions returns the extensions that the manifest needs.
 func (m *Manifest) extensions() []*extension {
-	preview := &extension{
-		name:  "preview",
-		label: "Previews",
-		point: "com.apple.quicklook.preview",
-		class: "GQLPreviewProvider",
-		attrs: dict{"QLIsDataBasedPreview": true, "QLSupportsSearchableItems": false},
-	}
-	thumbnail := &extension{
-		name:  "thumbnail",
-		label: "Thumbnails",
-		point: "com.apple.quicklook.thumbnail",
-		class: "GQLThumbnailProvider",
-		attrs: dict{"QLThumbnailMinimumDimension": 0},
-	}
+	all := allExtensions()
+	preview, thumbnail := all[0], all[1]
 	for _, t := range m.Types {
 		if t.Preview {
 			preview.types = append(preview.types, t.ID)
@@ -97,7 +105,7 @@ func (m *Manifest) extensions() []*extension {
 			thumbnail.types = append(thumbnail.types, t.ID)
 		}
 	}
-	return slices.DeleteFunc([]*extension{preview, thumbnail}, func(e *extension) bool { return len(e.types) == 0 })
+	return slices.DeleteFunc(all, func(e *extension) bool { return len(e.types) == 0 })
 }
 
 func (m *Manifest) commonInfo(id, packageType string) dict {
