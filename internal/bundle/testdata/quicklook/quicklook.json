@@ -1,0 +1,16 @@
+{
+  "name": "GoqlTest",
+  "bundleID": "com.descolada.goql-test",
+  "version": "1.0.0",
+  "types": [
+    {
+      "id": "com.descolada.goql-test.file",
+      "declare": "exported",
+      "description": "goql test file",
+      "extensions": ["goqltest"],
+      "conformsTo": ["public.data"],
+      "preview": true,
+      "thumbnail": true
+    }
+  ]
+}

@@ -41,6 +41,18 @@ jobs:
           cache-dependency-path: "**/go.sum"
       - run: go run ./cmd/goql build -C examples/gpxlook -identity -
 
+  # Installs an app and gets thumbnails from it through macOS.
+  quicklook:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+      - run: go test -run TestQuickLook -v ./internal/bundle -quicklook
+
   # A published app that uses this module.
   retrolook:
     runs-on: macos-latest
