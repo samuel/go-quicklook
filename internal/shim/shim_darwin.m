@@ -187,8 +187,11 @@ static QLPreviewReply *makePreview(gql_reply r) {
         if (image != nil) {
             reply = [[QLPreviewReply alloc]
                 initWithContextSize:size
-                           isBitmap:YES
+                           isBitmap:![title hasPrefix:@"vector"]
                        drawingBlock:^BOOL(CGContextRef ctx, QLPreviewReply *reply, NSError **error) {
+                           if ([title isEqualToString:@"vector-none"]) {
+                               CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
+                           }
                            CGContextDrawImage(ctx, CGRectMake(0, 0, size.width, size.height),
                                               (__bridge CGImageRef)image);
                            return YES;

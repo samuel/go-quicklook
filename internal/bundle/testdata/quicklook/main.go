@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,9 +11,11 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"image/png"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"samuelks.com/quicklook"
@@ -69,6 +72,22 @@ func preview(action string) (quicklook.Preview, error) {
 	switch action {
 	case "image":
 		return &quicklook.ImagePreview{Image: quadrants()}, nil
+	case "vector", "vector-none":
+		return &quicklook.ImagePreview{Title: action, Image: quadrants()}, nil
+	case "vector-large":
+		return &quicklook.ImagePreview{Title: action, Image: enlarge(quadrants())}, nil
+	case "filepng", "filepng-large":
+		m := quadrants()
+		if action == "filepng-large" {
+			m = enlarge(m)
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, m); err != nil {
+			return nil, err
+		}
+		b := slices.Insert(buf.Bytes(), 33, 0, 0, 0, 1, 's', 'R', 'G', 'B', 0, 0xae, 0xce, 0x1c, 0xe9)
+		name := filepath.Join(os.TempDir(), action+".png")
+		return &quicklook.FilePreview{Path: name}, os.WriteFile(name, b, 0o600)
 	case "text":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePlainText, Data: []byte("plain \u00fcnicode")}, nil
 	case "html":
@@ -146,4 +165,15 @@ func checkSandbox(r request) error {
 		return fmt.Errorf("connecting to a server: got %v, want a permission error", err)
 	}
 	return nil
+}
+
+func enlarge(m image.Image) image.Image {
+	b := m.Bounds()
+	out := image.NewNRGBA(image.Rect(0, 0, b.Dx()*8, b.Dy()*8))
+	for y := range out.Rect.Dy() {
+		for x := range out.Rect.Dx() {
+			out.Set(x, y, m.At(b.Min.X+x/8, b.Min.Y+y/8))
+		}
+	}
+	return out
 }
