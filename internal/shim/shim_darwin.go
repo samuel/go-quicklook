@@ -4,7 +4,7 @@ package shim
 
 /*
 #cgo CFLAGS: -fobjc-arc -Wall
-#cgo LDFLAGS: -framework Foundation -framework CoreGraphics -framework QuickLookUI
+#cgo LDFLAGS: -framework Foundation -framework CoreGraphics -framework QuickLookUI -framework AppKit
 #cgo LDFLAGS: -framework QuickLookThumbnailing -framework UniformTypeIdentifiers
 #include <stdlib.h>
 #include "shim.h"
@@ -66,6 +66,10 @@ func Run(p Provider) int {
 	provider = p
 	return int(C.gqlRun())
 }
+
+// ShowApp shows a window that describes the extensions in the app and returns when it's closed. It
+// returns false if the process isn't an app.
+func ShowApp() bool { return C.gqlShowApp() != 0 }
 
 type logWriter struct{}
 

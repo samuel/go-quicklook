@@ -38,6 +38,9 @@ typedef struct {
 // gqlExtensionInfo returns the extension point and content types separated by newlines, or NULL if
 // the process isn't an extension.
 char *gqlExtensionInfo(void);
+// gqlShowApp shows a window that describes the extensions in the app, and returns 0 if the process
+// isn't an app.
+int gqlShowApp(void);
 char *gqlTempDir(void);
 int gqlRun(void);
 void gqlLog(const char *message, size_t len);

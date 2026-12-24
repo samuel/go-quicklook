@@ -1,5 +1,6 @@
 //go:build darwin && cgo
 
+#import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 #import <QuickLookThumbnailing/QuickLookThumbnailing.h>
@@ -33,6 +34,42 @@ char *gqlExtensionInfo(void) {
 char *gqlTempDir(void) {
     @autoreleasepool {
         return strdup(NSTemporaryDirectory().fileSystemRepresentation);
+    }
+}
+
+int gqlShowApp(void) {
+    @autoreleasepool {
+        NSBundle *bundle = NSBundle.mainBundle;
+        if (![bundle.infoDictionary[@"CFBundlePackageType"] isEqual:@"APPL"]) {
+            return 0;
+        }
+        NSMutableOrderedSet<NSString *> *types = [NSMutableOrderedSet orderedSet];
+        for (NSURL *url in [NSFileManager.defaultManager contentsOfDirectoryAtURL:bundle.builtInPlugInsURL
+                                                       includingPropertiesForKeys:nil
+                                                                          options:0
+                                                                            error:NULL]) {
+            NSDictionary *extension = [NSBundle bundleWithURL:url].infoDictionary[@"NSExtension"];
+            for (NSString *identifier in extension[@"NSExtensionAttributes"][@"QLSupportedContentTypes"]) {
+                [types addObject:[UTType typeWithIdentifier:identifier].localizedDescription ?: identifier];
+            }
+        }
+
+        [NSApplication.sharedApplication setActivationPolicy:NSApplicationActivationPolicyRegular];
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = bundle.infoDictionary[@"CFBundleName"] ?: @"Quick Look";
+        alert.informativeText = [NSString
+            stringWithFormat:@"This app adds Quick Look support to Finder for:\n\n%@\n\nKeep the app installed to use it. "
+                             @"If files don't show a preview, check that Quick Look is turned on for the app in "
+                             @"System Settings > General > Login Items & Extensions.",
+                             [types.array componentsJoinedByString:@"\n"]];
+        [alert addButtonWithTitle:@"Done"];
+        [alert addButtonWithTitle:@"Open System Settings"];
+        [NSApp activateIgnoringOtherApps:YES];
+        if ([alert runModal] == NSAlertSecondButtonReturn) {
+            [NSWorkspace.sharedWorkspace
+                openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.LoginItems-Settings.extension"]];
+        }
+        return 1;
     }
 }
 

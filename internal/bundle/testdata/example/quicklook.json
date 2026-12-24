@@ -1,0 +1,26 @@
+{
+  "name": "Goql Example",
+  "bundleID": "com.example.goql",
+  "version": "1.2.3",
+  "minimumOS": "13.0",
+  "copyright": "A & B",
+  "types": [
+    {
+      "id": "com.example.goql.note",
+      "declare": "exported",
+      "description": "Note <test>",
+      "extensions": ["goqlnote"],
+      "mimeTypes": ["text/x-goqlnote"],
+      "conformsTo": ["public.data"],
+      "referenceURL": "https://example.com/note",
+      "preview": true,
+      "thumbnail": false
+    },
+    {
+      "id": "com.example.other",
+      "declare": "none",
+      "preview": true,
+      "thumbnail": false
+    }
+  ]
+}

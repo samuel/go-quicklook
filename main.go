@@ -19,7 +19,8 @@ import (
 const memoryLimit = 512 << 20
 
 // Main runs the program and doesn't return. When started by macOS as an extension it serves
-// requests using the registered handlers. Otherwise it lists the supported content types.
+// requests using the registered handlers. As an app it shows a window that describes the extensions.
+// From the command line it runs [RenderCommand] or lists the supported content types.
 //
 // In an extension the default [slog] logger writes to the unified log, with the bundle identifier of
 // the extension as the subsystem. Messages are readable by administrators of the computer, so
@@ -27,6 +28,16 @@ const memoryLimit = 512 << 20
 func Main() {
 	ext := shim.CurrentExtension()
 	if ext == nil {
+		if len(os.Args) > 1 && os.Args[1] == RenderCommand {
+			if err := renderCommand(context.Background(), defaultRegistry, os.Args[2:], os.Stdout); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			os.Exit(0)
+		}
+		if shim.ShowApp() {
+			os.Exit(0)
+		}
 		fmt.Println("This program contains Quick Look extensions for:")
 		for _, contentType := range defaultRegistry.contentTypes() {
 			fmt.Println("  " + contentType)
