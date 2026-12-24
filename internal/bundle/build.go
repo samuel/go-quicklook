@@ -26,6 +26,8 @@ type Builder struct {
 	Identity string
 	// Arches are the values of GOARCH to build. The default is the current architecture.
 	Arches []string
+	// Source is recorded in the app. It's nil for a local directory.
+	Source *Source
 	Log    io.Writer
 }
 
@@ -176,7 +178,7 @@ func (b *Builder) assemble(app, binary string) error {
 		}
 		return os.WriteFile(filepath.Join(contents, "MacOS", b.Manifest.Name), data, 0o755)
 	}
-	if err := write(app, b.Manifest.appInfo()); err != nil {
+	if err := write(app, b.Manifest.appInfo(b.Source)); err != nil {
 		return err
 	}
 	for _, e := range b.Manifest.extensions() {
@@ -211,30 +213,32 @@ func (b *Builder) sign(ctx context.Context, tmp, app string) error {
 		identity, name = findIdentity(ctx)
 	}
 	b.logf("Signing (%s)", name)
-	entitlementsPath := filepath.Join(tmp, "entitlements.plist")
-	if err := os.WriteFile(entitlementsPath, encodePlist(entitlements()), 0o600); err != nil {
-		return err
+	signBundle := func(path string, entitlements dict) error {
+		entitlementsPath := filepath.Join(tmp, "entitlements.plist")
+		if err := os.WriteFile(entitlementsPath, encodePlist(entitlements), 0o600); err != nil {
+			return err
+		}
+		if _, err := output(ctx, "codesign", "--force", "--options", "runtime", "--timestamp=none", "--sign", identity,
+			"--entitlements", entitlementsPath, path); err != nil {
+			return err
+		}
+		return checkSandbox(ctx, path)
 	}
-	args := []string{"--force", "--options", "runtime", "--timestamp=none", "--sign", identity}
 	// Nested code has to be signed before the app that contains it.
 	for _, e := range b.Manifest.extensions() {
-		path := extensionPath(app, e)
-		if _, err := output(ctx, "codesign", append(args, "--entitlements", entitlementsPath, path)...); err != nil {
-			return err
-		}
-		if err := checkSandbox(ctx, path); err != nil {
+		if err := signBundle(extensionPath(app, e), extensionEntitlements()); err != nil {
 			return err
 		}
 	}
-	if _, err := output(ctx, "codesign", append(args, app)...); err != nil {
+	if err := signBundle(app, appEntitlements()); err != nil {
 		return err
 	}
 	_, err := output(ctx, "codesign", "--verify", "--deep", "--strict", app)
 	return err
 }
 
-// checkSandbox returns an error if an extension isn't sandboxed, since macOS ignores it without
-// reporting why.
+// checkSandbox returns an error if a bundle isn't sandboxed. macOS ignores an extension that isn't,
+// without reporting why.
 func checkSandbox(ctx context.Context, path string) error {
 	out, err := output(ctx, "codesign", "--display", "--entitlements", "-", "--xml", path)
 	if err != nil {

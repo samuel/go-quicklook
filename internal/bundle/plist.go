@@ -64,6 +64,7 @@ func encodeValue(b *bytes.Buffer, v any, depth int) {
 // extension is one of the extensions in the app.
 type extension struct {
 	name  string // name of the bundle and suffix of its identifier
+	label string // follows the name of the app in System Settings
 	point string
 	class string // Objective-C class in internal/shim
 	types []string
@@ -76,12 +77,14 @@ func (e *extension) bundleID(m *Manifest) string { return m.BundleID + "." + e.n
 func (m *Manifest) extensions() []*extension {
 	preview := &extension{
 		name:  "preview",
+		label: "Previews",
 		point: "com.apple.quicklook.preview",
 		class: "GQLPreviewProvider",
 		attrs: dict{"QLIsDataBasedPreview": true, "QLSupportsSearchableItems": false},
 	}
 	thumbnail := &extension{
 		name:  "thumbnail",
+		label: "Thumbnails",
 		point: "com.apple.quicklook.thumbnail",
 		class: "GQLThumbnailProvider",
 		attrs: dict{"QLThumbnailMinimumDimension": 0},
@@ -117,9 +120,12 @@ func (m *Manifest) commonInfo(id, packageType string) dict {
 	return d
 }
 
-func (m *Manifest) appInfo() dict {
+func (m *Manifest) appInfo(src *Source) dict {
 	d := m.commonInfo(m.BundleID, "APPL")
 	d["NSHighResolutionCapable"] = true
+	if src != nil {
+		d[sourceKey] = dict{"Package": src.Package, "Version": src.Version, "Sum": src.Sum}
+	}
 	for _, t := range m.Types {
 		var key string
 		switch t.Declare {
@@ -154,6 +160,7 @@ func (m *Manifest) appInfo() dict {
 
 func (m *Manifest) extensionInfo(e *extension) dict {
 	d := m.commonInfo(e.bundleID(m), "XPC!")
+	d["CFBundleDisplayName"] = m.Name + " " + e.label
 	attrs := maps.Clone(e.attrs)
 	attrs["QLSupportedContentTypes"] = e.types
 	d["NSExtension"] = dict{
@@ -166,7 +173,9 @@ func (m *Manifest) extensionInfo(e *extension) dict {
 
 const sandboxEntitlement = "com.apple.security.app-sandbox"
 
-func entitlements() dict {
+func appEntitlements() dict { return dict{sandboxEntitlement: true} }
+
+func extensionEntitlements() dict {
 	return dict{
 		sandboxEntitlement: true,
 		"com.apple.security.files.user-selected.read-only": true,

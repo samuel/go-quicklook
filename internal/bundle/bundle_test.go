@@ -28,10 +28,11 @@ func TestPlistGolden(t *testing.T) {
 	m.Types[0].Thumbnail = true
 	exts = m.extensions()
 	for name, info := range map[string]dict{
-		"app.plist":          m.appInfo(),
-		"preview.plist":      m.extensionInfo(exts[0]),
-		"thumbnail.plist":    m.extensionInfo(exts[1]),
-		"entitlements.plist": entitlements(),
+		"app.plist":              m.appInfo(&Source{Package: "example.com/a/cmd/b", Version: "v1.2.3", Sum: "h1:abc="}),
+		"preview.plist":          m.extensionInfo(exts[0]),
+		"thumbnail.plist":        m.extensionInfo(exts[1]),
+		"entitlements.plist":     extensionEntitlements(),
+		"app-entitlements.plist": appEntitlements(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join("testdata", name)
@@ -204,6 +205,7 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Identity = AdHoc
+	source := &Source{Package: "example.com/a", Version: "v1.2.3", Sum: "h1:abc="}
 	out, err := os.MkdirTemp(".", ".test-")
 	if err != nil {
 		t.Fatal(err)
@@ -212,20 +214,26 @@ func TestBuild(t *testing.T) {
 
 	// The output directory is relative. The second build replaces the first.
 	var app string
-	for range 2 {
+	for _, src := range []*Source{source, nil} {
+		b.Source = src
 		if app, err = b.Build(t.Context(), out); err != nil {
 			t.Fatal(err)
+		}
+		if got, err := installedSource(t.Context(), app); err != nil || !reflect.DeepEqual(got, src) {
+			t.Errorf("source = %v, %v, want %v", got, err, src)
 		}
 	}
 	if s, err := signer(t.Context(), app); err != nil || s != "ad hoc" {
 		t.Errorf("signer = %q, %v", s, err)
 	}
 	preview := extensionPath(app, b.Manifest.extensions()[0])
-	if err := checkSandbox(t.Context(), preview); err != nil {
-		t.Error(err)
+	for _, path := range []string{preview, app} {
+		if err := checkSandbox(t.Context(), path); err != nil {
+			t.Error(err)
+		}
 	}
-	if err := checkSandbox(t.Context(), app); err == nil {
-		t.Error("the app isn't sandboxed but no error was reported")
+	if err := checkSandbox(t.Context(), "/usr/bin/true"); err == nil {
+		t.Error("a program isn't sandboxed but no error was reported")
 	}
 	if _, err := os.Stat(filepath.Join(app, "Contents", "PlugIns", "thumbnail.appex")); err == nil {
 		t.Error("built a thumbnail extension without any types")

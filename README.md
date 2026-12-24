@@ -123,7 +123,7 @@ support the same type. If it finds no problems:
   wait until you answer.
 
 Extensions run in a sandbox. They can read the file being previewed and write to `os.TempDir`, but
-can't open other files or use the network.
+can't open other files or use the network. The app that contains them is sandboxed as well.
 
 ## Examples
 

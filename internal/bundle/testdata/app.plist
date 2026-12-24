@@ -24,6 +24,15 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>1.2.3</string>
+	<key>GoqlSource</key>
+	<dict>
+		<key>Package</key>
+		<string>example.com/a/cmd/b</string>
+		<key>Sum</key>
+		<string>h1:abc=</string>
+		<key>Version</key>
+		<string>v1.2.3</string>
+	</dict>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>NSHighResolutionCapable</key>

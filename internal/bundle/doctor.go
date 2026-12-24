@@ -44,6 +44,13 @@ func (b *Builder) Doctor(ctx context.Context, w io.Writer, path string) (int, er
 		r.problem("%s isn't installed: run goql install", b.Manifest.AppName())
 	} else {
 		r.ok("installed at %s", app)
+		if src, err := installedSource(ctx, app); err != nil {
+			r.problem("the source of the app can't be read: %v", err)
+		} else if src != nil {
+			r.ok("built from %s", src)
+		} else {
+			r.ok("built from a local directory")
+		}
 		b.checkSigning(ctx, r, app)
 		b.checkRegistration(ctx, r, app)
 	}
@@ -61,6 +68,11 @@ func (b *Builder) checkSigning(ctx context.Context, r *report, app string) {
 		r.problem("the signature isn't valid: %v", err)
 	} else if s, err := signer(ctx, app); err == nil {
 		r.ok("signed (%s)", s)
+	}
+	if err := checkSandbox(ctx, app); err != nil {
+		r.problem("app: %v", err)
+	} else {
+		r.ok("app is sandboxed")
 	}
 	for _, e := range b.Manifest.extensions() {
 		if err := checkSandbox(ctx, extensionPath(app, e)); err != nil {
