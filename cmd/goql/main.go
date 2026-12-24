@@ -2,13 +2,16 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 
 	"samuelks.com/quicklook/internal/bundle"
 )
@@ -20,7 +23,7 @@ Run it in the directory with the main package and quicklook.json, or use -C.
 Commands:
   init       create a manifest, main.go, and go.mod
   build      build and sign the app
-  install    build the app and install it in ~/Applications
+  install    build the app, or a published one, and install it in ~/Applications
   uninstall  remove the installed app
   render     run a handler on a file without Quick Look and save the result
   doctor     find out why Quick Look doesn't use the extensions
@@ -142,10 +145,24 @@ func identityFlag(flags *flag.FlagSet) *string {
 }
 
 func installCommand(ctx context.Context, args []string) error {
-	flags, dir := newFlags("install", "")
+	flags, dir := newFlags("install", "[PACKAGE[@VERSION]]")
 	identity := identityFlag(flags)
-	parse(flags, args, 0, 0)
-	b, err := bundle.NewBuilder(*dir, os.Stderr)
+	yes := flags.Bool("y", false, "install a published package without asking")
+	parse(flags, args, 0, 1)
+	var b *bundle.Builder
+	var err error
+	if pkg := flags.Arg(0); pkg == "" {
+		b, err = bundle.NewBuilder(*dir, os.Stderr)
+	} else {
+		if *dir != "." {
+			return errors.New("-C can't be used with a package")
+		}
+		var cleanup func()
+		if b, cleanup, err = bundle.Fetch(ctx, pkg, os.Stderr); err == nil {
+			defer cleanup()
+			err = confirmInstall(ctx, b, *yes)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -155,6 +172,31 @@ func installCommand(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Println(app)
+	return nil
+}
+
+// confirmInstall shows what a published package installs and asks whether to continue.
+func confirmInstall(ctx context.Context, b *bundle.Builder, yes bool) error {
+	if err := b.CheckInstall(ctx); err != nil {
+		return err
+	}
+	if err := b.Summary(ctx, os.Stderr); err != nil {
+		return err
+	}
+	if yes {
+		return nil
+	}
+	if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return errors.New("standard input isn't a terminal: use -y to install without asking")
+	}
+	fmt.Fprint(os.Stderr, "Build and install it? [y/N] ")
+	answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "y" && answer != "yes" {
+		return errors.New("not installed")
+	}
 	return nil
 }
 

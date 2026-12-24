@@ -66,6 +66,23 @@ Use `goql <command> -h` for the flags of a command.
 The app is signed with an Apple Development certificate if there is one. Otherwise it's signed ad hoc,
 which works on the computer that built it.
 
+## Installing published extensions
+
+`goql install` also downloads, builds, and installs an app that someone else published as a Go module:
+
+```sh
+goql install example.com/someapp           # latest version
+goql install example.com/someapp@v1.2.0
+```
+
+It shows the source, the app, and its file types, and asks before building. Use `-y` to skip the
+question. A published app only replaces an app installed from the same package.
+
+Extensions and the app that contains them run in a sandbox, but an extension can read every file that
+it's asked to preview. Only install apps from people you trust.
+
+To publish an app, push its module and tag a version. The `go.mod` file can't have `replace` directives.
+
 ## quicklook.json
 
 ```json

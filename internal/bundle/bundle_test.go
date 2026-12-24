@@ -127,33 +127,48 @@ func TestInit(t *testing.T) {
 	}
 }
 
-func TestInitModule(t *testing.T) {
-	// Serve a small module instead of using the network.
+// serveModules makes the go command download modules from a map of files instead of the network. The
+// keys look like "example.com/module@v1.0.0/file".
+func serveModules(t *testing.T, files map[string]string) {
+	t.Helper()
 	proxy := t.TempDir()
-	versions := filepath.Join(proxy, filepath.FromSlash(libraryPath), "@v")
-	if err := os.MkdirAll(versions, 0o755); err != nil {
-		t.Fatal(err)
+	modules := make(map[string]map[string]string)
+	for name, content := range files {
+		path, rest, _ := strings.Cut(name, "@")
+		version, file, _ := strings.Cut(rest, "/")
+		key := path + "@" + version
+		if modules[key] == nil {
+			modules[key] = make(map[string]string)
+		}
+		modules[key][file] = content
 	}
-	const gomod = "module " + libraryPath + "\n"
-	var archive bytes.Buffer
-	zw := zip.NewWriter(&archive)
-	for name, content := range map[string]string{"go.mod": gomod, "a.go": "package quicklook\n"} {
-		w, err := zw.Create(libraryPath + "@v1.2.3/" + name)
-		if err != nil {
+	for key, files := range modules {
+		path, version, _ := strings.Cut(key, "@")
+		var archive bytes.Buffer
+		zw := zip.NewWriter(&archive)
+		for name, content := range files {
+			w, err := zw.Create(key + "/" + name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.Write([]byte(content)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := zw.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.Write([]byte(content)); err != nil {
+		dir := filepath.Join(proxy, filepath.FromSlash(path), "@v")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	for name, content := range map[string]string{
-		"list": "v1.2.3\n", "v1.2.3.info": `{"Version":"v1.2.3"}`, "v1.2.3.mod": gomod, "v1.2.3.zip": archive.String(),
-	} {
-		if err := os.WriteFile(filepath.Join(versions, name), []byte(content), 0o600); err != nil {
-			t.Fatal(err)
+		for name, content := range map[string]string{
+			"list": version + "\n", version + ".info": `{"Version":"` + version + `"}`,
+			version + ".mod": files["go.mod"], version + ".zip": archive.String(),
+		} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	t.Setenv("GOPROXY", "file://"+filepath.ToSlash(proxy))
@@ -163,7 +178,13 @@ func TestInitModule(t *testing.T) {
 	t.Setenv("GOWORK", "off")
 	t.Setenv("GOMODCACHE", t.TempDir())
 	t.Setenv("GOFLAGS", "-modcacherw") // so that the cache can be deleted
+}
 
+func TestInitModule(t *testing.T) {
+	serveModules(t, map[string]string{
+		libraryPath + "@v1.2.3/go.mod": "module " + libraryPath + "\n",
+		libraryPath + "@v1.2.3/a.go":   "package quicklook\n",
+	})
 	dir := filepath.Join(t.TempDir(), "My App")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -190,6 +211,62 @@ func TestInitModule(t *testing.T) {
 	}
 	if got := modulePath("_é"); got != "example.com/app" {
 		t.Errorf("modulePath = %q", got)
+	}
+}
+
+func TestFetch(t *testing.T) {
+	manifest, err := os.ReadFile("testdata/example/quicklook.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const program = "package main\n\nfunc main() {}\n"
+	serveModules(t, map[string]string{
+		"example.com/app@v1.0.0/go.mod":                   "module example.com/app\n",
+		"example.com/app@v1.0.0/cmd/look/main.go":         program,
+		"example.com/app@v1.0.0/cmd/look/" + ManifestName: string(manifest),
+		"example.com/app@v1.0.0/plain/main.go":            program,
+		"example.com/app@v1.0.0/library/a.go":             "package library\n",
+		"example.com/replaced@v1.0.0/go.mod":              "module example.com/replaced\n\nreplace example.com/x => ../x\n",
+		"example.com/replaced@v1.0.0/main.go":             program,
+		"example.com/replaced@v1.0.0/" + ManifestName:     string(manifest),
+	})
+	for _, arg := range []string{"example.com/app/cmd/look", "example.com/app/cmd/look@v1.0.0"} {
+		b, cleanup, err := Fetch(t.Context(), arg, t.Output())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b.Source.Package != "example.com/app/cmd/look" || b.Source.Version != "v1.0.0" || !strings.HasPrefix(b.Source.Sum, "h1:") {
+			t.Errorf("%s: source = %+v", arg, b.Source)
+		}
+		if err := os.WriteFile(filepath.Join(b.Dir, "main.go"), nil, 0o600); err != nil {
+			t.Errorf("the copy isn't writable: %v", err)
+		}
+		cleanup()
+		if _, err := os.Stat(b.Dir); err == nil {
+			t.Error("the copy wasn't deleted")
+		}
+	}
+	for arg, want := range map[string]string{
+		"example.com/app/plain":           "has no quicklook.json",
+		"example.com/app/library":         "isn't a program",
+		"example.com/app/missing":         "does not contain package",
+		"example.com/app/cmd/look@v2.0.0": "v2.0.0",
+		"example.com/replaced":            "replace directives",
+		"./app":                           "local path",
+		"app":                             "must look like",
+		"example.com/app/...":             "must look like",
+		"example.com/app@":                "must look like",
+	} {
+		_, _, err := Fetch(t.Context(), arg, t.Output())
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %q", arg, err, want)
+		}
+	}
+}
+
+func TestPrintable(t *testing.T) {
+	if got := printable("é\x1b[2K\n\u202e"); got != "é\ufffd[2K\ufffd\ufffd" {
+		t.Errorf("got %q", got)
 	}
 }
 

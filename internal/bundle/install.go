@@ -26,14 +26,11 @@ func (b *Builder) InstalledPath() (string, error) {
 // Install builds the app, copies it to ~/Applications, and waits for macOS to register its
 // extensions.
 func (b *Builder) Install(ctx context.Context) (string, error) {
-	if err := requireMacOS(); err != nil {
+	if err := b.CheckInstall(ctx); err != nil {
 		return "", err
 	}
 	dest, err := b.InstalledPath()
 	if err != nil {
-		return "", err
-	}
-	if err := b.checkReplace(ctx, dest); err != nil {
 		return "", err
 	}
 	// Build outside of the project's directory so that there's no second copy for macOS to find.

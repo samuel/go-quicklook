@@ -49,11 +49,14 @@ func (b *Builder) logf(format string, args ...any) {
 
 // output runs a command and returns its standard output. The error includes standard error.
 func output(ctx context.Context, name string, args ...string) (string, error) {
+	return cmdOutput(exec.CommandContext(ctx, name, args...))
+}
+
+func cmdOutput(cmd *exec.Cmd) (string, error) {
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("%s: %w: %s", filepath.Base(name), err, strings.TrimSpace(stderr.String()))
+		return "", fmt.Errorf("%s: %w: %s", filepath.Base(cmd.Path), err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.String(), nil
 }
@@ -151,6 +154,9 @@ func (b *Builder) compile(ctx context.Context, tmp, out string) error {
 			cgoFlags("CGO_CFLAGS"),
 			cgoFlags("CGO_LDFLAGS"),
 		)
+		if b.Source != nil {
+			cmd.Env = append(cmd.Env, "GOWORK=off")
+		}
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("go build: %w", err)
 		}
