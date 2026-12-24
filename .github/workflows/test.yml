@@ -43,7 +43,11 @@ jobs:
 
   # Installs an app and gets thumbnails from it through macOS.
   quicklook:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-26-intel, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
