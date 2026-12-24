@@ -53,6 +53,12 @@ OSStatus GeneratePreviewForURL(void *thisInterface, QLPreviewRequestRef preview,
             contentType = kUTTypePlainText;
         }
 
+// https://github.com/anthonygelibert/QLColorCode/issues/51
+// CFDictionaryRef properties = (CFDictionaryRef)@{
+//         (__bridge NSString *)kQLPreviewPropertyTextEncodingNameKey : textEncoding,
+//         (__bridge NSString *)kQLPreviewPropertyMIMETypeKey : @"text/html",
+//     };
+
         CFDictionaryRef qlProperties = NULL;
         if (properties != NULL) {
             if (propertyCount > 0) {

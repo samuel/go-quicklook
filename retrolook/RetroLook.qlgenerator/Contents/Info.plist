@@ -87,6 +87,33 @@
 				<string>image/x-macpaint</string>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>retrolook.ansi</string>
+			<key>UTTypeReferenceURL</key>
+			<string>https://en.wikipedia.org/wiki/ANSI</string>
+			<key>UTTypeDescription</key>
+			<string>ANSI</string>
+			<key>UTTypeIconFile</key>
+			<string>public.ansi.icns</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.image</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>com.apple.ostype</key>
+				<string>ANSI</string>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ans</string>
+					<string>ansi</string>
+				</array>
+				<key>public.mime-type</key>
+				<string>text/x-ansi</string>
+			</dict>
+		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
@@ -101,6 +128,9 @@
 				<string>retrolook.pcx</string>
 				<string>retrolook.paintshoppro</string>
 				<string>retrolook.macpaint</string>
+				<string>retrolook.ansi</string>
+				<string>dyn.ah62d4rv4ge80c5xx</string>
+				<string>dyn.ah62d4rv4ge81a252</string>
 			</array>
 		</dict>
 	</array>
