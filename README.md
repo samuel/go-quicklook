@@ -1,0 +1,144 @@
+# Quick Look for Go
+
+This package implements macOS Quick Look preview and thumbnail extensions in Go. These are the app
+extensions that replaced `.qlgenerator` plugins, which macOS 15 and later don't load.
+
+Register a handler for each file type and call `Main`:
+
+```go
+package main
+
+import (
+	"samuelks.com/pcx"
+	"samuelks.com/quicklook"
+)
+
+func main() {
+	quicklook.Handle("com.example.pcx", quicklook.ImageHandler(pcx.Decode, pcx.DecodeConfig))
+	quicklook.Main()
+}
+```
+
+`ImageHandler` covers image formats. Other handlers can return:
+
+- an image (`ImagePreview`)
+- a PDF, HTML, XML, plain text, or RTF document (`DataPreview`), where HTML can include images with
+  `ImageAttachment`
+- a file in a format that Quick Look supports (`FilePreview`)
+
+See the [package documentation](https://pkg.go.dev/samuelks.com/quicklook) for details.
+
+Handlers run on any platform with `Render` and `RenderThumbnail`, which is useful for tests. The
+extensions require macOS 12 or later and cgo.
+
+Limits on file size, image size, time, and concurrency apply to every handler. Change them with
+`SetLimits`.
+
+## Building and installing
+
+Extensions have to be inside a signed app. The `goql` tool builds the app from a main package and a
+[`quicklook.json`](#quicklookjson) file. It needs macOS, Go, and Xcode or its command line tools.
+
+```sh
+go install samuelks.com/quicklook/cmd/goql@latest
+```
+
+To start a new project in the current directory, with a handler that shows `.foo` files as text:
+
+```sh
+goql init -id com.example.MyApp -ext foo
+go mod init example.com/myapp
+go mod tidy
+goql install
+```
+
+| Command          | Description                                                  |
+| ---------------- | ------------------------------------------------------------ |
+| `goql init`      | Create `quicklook.json` and `main.go`                        |
+| `goql render`    | Run a handler on a file and save the result                  |
+| `goql install`   | Build the app and install it in `~/Applications`             |
+| `goql doctor`    | Find out why there's no preview                              |
+| `goql uninstall` | Remove the installed app                                     |
+| `goql build`     | Only build the app, for arm64 and amd64                      |
+
+Use `goql <command> -h` for the flags of a command.
+
+The app is signed with an Apple Development certificate if there is one. Otherwise it's signed ad hoc,
+which works on the computer that built it.
+
+## quicklook.json
+
+```json
+{
+  "name": "MyApp",
+  "bundleID": "com.example.MyApp",
+  "version": "1.0.0",
+  "minimumOS": "13.0",
+  "types": [
+    {
+      "id": "com.example.pcx",
+      "declare": "imported",
+      "description": "PCX image",
+      "extensions": ["pcx"],
+      "conformsTo": ["public.image"],
+      "preview": true,
+      "thumbnail": true
+    }
+  ]
+}
+```
+
+`id` is the content type passed to `Handle`. `declare` is one of:
+
+- `exported` for a format that you created
+- `imported` for a format that someone else created
+- `none` for a type that macOS or another app already declares. Only `id`, `preview`, and `thumbnail`
+  are used.
+
+If both `preview` and `thumbnail` are false then the type is only declared. That's enough for macOS to
+preview text formats that conform to a type such as `public.source-code`.
+
+Optional fields are `mimeTypes` and `referenceURL` for a type, and `minimumOS` (13.0 by default) and
+`copyright` for the app.
+
+## Logs
+
+The `log/slog` output of an extension goes to the unified log. The subsystem is the bundle identifier
+followed by `.preview` or `.thumbnail`:
+
+```sh
+log stream --predicate 'subsystem == "com.example.MyApp.preview"'
+```
+
+## Troubleshooting
+
+Quick Look doesn't report why it ignores an extension. Start with `goql doctor FILE`, which checks the
+installation, signature, registration, and the type of the file, and looks for other extensions that
+support the same type. If it finds no problems:
+
+- Use `goql render FILE` to check the handler.
+- Read the [log](#logs) for errors.
+- Remove other copies of the app. macOS can use any copy with the same bundle identifier.
+- After changing who signs the app, macOS may ask for permission to use its existing data. Previews
+  wait until you answer.
+
+Extensions run in a sandbox. They can read the file being previewed and write to `os.TempDir`, but
+can't open other files or use the network.
+
+## Examples
+
+- [`examples/retrolook`](examples/retrolook) shows old graphics formats: PCX, PaintShop Pro, MacPaint,
+  and ANSI art. It also declares Z80 assembly files as source code so that macOS shows them as text.
+- [`examples/gpxlook`](examples/gpxlook) shows GPS tracks as an HTML page with a drawing and
+  statistics.
+
+They're separate modules so that this package has no dependencies. To install one, run this from the
+root of the repository:
+
+```sh
+goql install -C examples/retrolook
+```
+
+## License
+
+[MIT](LICENSE)
