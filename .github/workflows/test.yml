@@ -40,3 +40,22 @@ jobs:
           go-version: stable
           cache-dependency-path: "**/go.sum"
       - run: go run ./cmd/goql build -C examples/gpxlook -identity -
+
+  # A published app that uses this module.
+  retrolook:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: samuel/retrolook
+          path: retrolook
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+      - run: go mod edit -replace samuelks.com/quicklook=../
+        working-directory: retrolook
+      - run: go test -race ./...
+        working-directory: retrolook
+      - run: go run ./cmd/goql build -C retrolook -identity -
