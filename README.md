@@ -73,8 +73,8 @@ which works on the computer that built it.
 `goql install` also downloads, builds, and installs an app that someone else published as a Go module:
 
 ```sh
-goql install example.com/someapp           # latest version
-goql install example.com/someapp@v1.2.0
+goql install samuelks.com/retrolook           # latest version
+goql install samuelks.com/retrolook@v1.0.0
 ```
 
 It shows the source, the app, and its file types, and asks before building. Use `-y` to skip the
@@ -82,8 +82,8 @@ question. A published app only replaces an app installed from the same package.
 
 ```sh
 goql list
-goql upgrade              # every published app, or one with goql upgrade SomeApp
-goql uninstall SomeApp
+goql upgrade              # every published app, or one with goql upgrade RetroLook
+goql uninstall RetroLook
 ```
 
 An upgrade only asks if the file types of the app changed.
@@ -154,17 +154,12 @@ can't open other files or use the network. The app that contains them is sandbox
 
 ## Examples
 
-- [`examples/retrolook`](examples/retrolook) shows old graphics formats: PCX, PaintShop Pro, MacPaint,
-  and ANSI art. It also declares Z80 assembly files as source code so that macOS shows them as text.
 - [`examples/gpxlook`](examples/gpxlook) shows GPS tracks as an HTML page with a drawing and
-  statistics.
-
-They're separate modules so that this package has no dependencies. To install one, run this from the
-root of the repository:
-
-```sh
-goql install -C examples/retrolook
-```
+  statistics. It's a separate module so that this package has no dependencies. To install it, run
+  `goql install -C examples/gpxlook` from the root of the repository.
+- [RetroLook](https://github.com/samuel/retrolook) is a published app for old graphics formats: PCX,
+  PaintShop Pro, MacPaint, and ANSI art. It also declares Z80 assembly files as source code so that
+  macOS shows them as text. To install it, run `goql install samuelks.com/retrolook`.
 
 ## License
 
