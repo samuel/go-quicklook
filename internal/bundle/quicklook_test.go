@@ -122,9 +122,15 @@ func TestQuickLook(t *testing.T) {
 		{"file", "text a file", nil},
 		{"html", "html a page 64", nil},
 		{"image", "remote", checkImagePreview},
+		{"large", "remote", checkImagePreview},
 		{"tagged", "remote", checkImagePreview},
-		{"image", "remote", checkImagePreview},
-		{"tagged", "remote", checkImagePreview},
+		{"untagged", "remote", checkImagePreview},
+		{"largetagged", "remote", checkImagePreview},
+		{"largeuntagged", "remote", checkImagePreview},
+		{"plain-tagged", "remote", checkImagePreview},
+		{"plain-untagged", "remote", checkImagePreview},
+		{"plain-largetagged", "remote", checkImagePreview},
+		{"plain-largeuntagged", "remote", checkImagePreview},
 		{"pdf", "remote", checkPDFPreview},
 		{"error", "none", nil},
 		{"panic", "none", nil},
@@ -134,7 +140,18 @@ func TestQuickLook(t *testing.T) {
 		t.Run("preview "+tc.action, func(t *testing.T) {
 			picture := filepath.Join(t.ArtifactDir(), tc.action+".png")
 			start := time.Now()
-			got, err := output(t.Context(), previewer, newFile(t, tc.action), picture)
+			file := newFile(t, tc.action)
+			if a, ok := strings.CutPrefix(tc.action, "plain-"); ok {
+				b, err := output(t.Context(), "go", "run", "./testdata/quicklook", "encode", a)
+				if err != nil {
+					t.Fatal(err)
+				}
+				file += ".png"
+				if err := os.WriteFile(file, []byte(b), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := output(t.Context(), previewer, file, picture)
 			t.Logf("took %v", time.Since(start).Round(time.Millisecond))
 			if got = strings.TrimSpace(got); err != nil || got != tc.want {
 				t.Errorf("got %q, %v, want %q", got, err, tc.want)
