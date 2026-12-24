@@ -1,0 +1,4 @@
+; Adds two numbers.
+        ld   a, 2
+        add  a, 3
+        ret

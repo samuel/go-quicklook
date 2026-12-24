@@ -1,0 +1,92 @@
+{
+  "name": "RetroLook",
+  "bundleID": "com.descolada.RetroLook",
+  "version": "1.0.0",
+  "minimumOS": "13.0",
+  "types": [
+    {
+      "id": "com.descolada.retrolook.pcx",
+      "declare": "imported",
+      "description": "PCX image",
+      "extensions": [
+        "pcx"
+      ],
+      "mimeTypes": [
+        "image/vnd.zbrush.pcx"
+      ],
+      "conformsTo": [
+        "public.image"
+      ],
+      "referenceURL": "https://en.wikipedia.org/wiki/PCX",
+      "preview": true,
+      "thumbnail": true
+    },
+    {
+      "id": "com.descolada.retrolook.paintshoppro",
+      "declare": "imported",
+      "description": "PaintShop Pro image",
+      "extensions": [
+        "psp",
+        "pspimage"
+      ],
+      "mimeTypes": [
+        "image/x-paintshoppro"
+      ],
+      "conformsTo": [
+        "public.image"
+      ],
+      "referenceURL": "https://en.wikipedia.org/wiki/PaintShop_Pro",
+      "preview": true,
+      "thumbnail": true
+    },
+    {
+      "id": "com.descolada.retrolook.macpaint",
+      "declare": "imported",
+      "description": "MacPaint image",
+      "extensions": [
+        "mac"
+      ],
+      "mimeTypes": [
+        "image/x-macpaint"
+      ],
+      "conformsTo": [
+        "public.image"
+      ],
+      "referenceURL": "https://en.wikipedia.org/wiki/MacPaint",
+      "preview": true,
+      "thumbnail": true
+    },
+    {
+      "id": "com.descolada.retrolook.ansi",
+      "declare": "imported",
+      "description": "ANSI art",
+      "extensions": [
+        "ans",
+        "ansi"
+      ],
+      "mimeTypes": [
+        "text/x-ansi"
+      ],
+      "conformsTo": [
+        "public.data"
+      ],
+      "referenceURL": "https://en.wikipedia.org/wiki/ANSI_art",
+      "preview": true,
+      "thumbnail": true
+    },
+    {
+      "id": "com.descolada.retrolook.z80",
+      "declare": "imported",
+      "description": "Z80 assembly source",
+      "extensions": [
+        "z80",
+        "asm"
+      ],
+      "conformsTo": [
+        "public.assembly-source"
+      ],
+      "preview": false,
+      "thumbnail": false
+    }
+  ]
+}

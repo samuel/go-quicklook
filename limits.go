@@ -1,6 +1,7 @@
 package quicklook
 
 import (
+	"context"
 	"fmt"
 	"time"
 )
@@ -19,6 +20,13 @@ type Limits struct {
 	Time time.Duration
 	// Concurrent is the number of handlers that run at the same time. The default is 4.
 	Concurrent int
+}
+
+// CheckImageSize returns [ErrTooLarge] if an image exceeds the pixel limit. Handlers that create
+// images from a file's contents should call it with their context before allocating the image.
+// [ImageHandler] already does.
+func CheckImageSize(ctx context.Context, width, height int) error {
+	return limitsFromContext(ctx).checkPixels(width, height)
 }
 
 func (l Limits) withDefaults() Limits {

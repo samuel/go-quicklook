@@ -39,7 +39,9 @@ const (
 	DeclareNone     Declare = "none"     // already declared by the system or another app
 )
 
-// Type is a file type that the plugin supports.
+// Type is a file type that the plugin supports. If neither Preview nor Thumbnail is set then the type
+// is only declared, which is enough for the system to preview a type that conforms to one it supports,
+// such as public.source-code.
 type Type struct {
 	ID           string   `json:"id"`
 	Declare      Declare  `json:"declare"`
@@ -108,8 +110,8 @@ func (m *Manifest) Validate() error {
 	} else if major, _ := strconv.Atoi(strings.Split(m.MinimumOS, ".")[0]); major < 12 {
 		fail("minimumOS %s is too old: previews require macOS 12", m.MinimumOS)
 	}
-	if len(m.Types) == 0 {
-		fail("types is empty")
+	if len(m.extensions()) == 0 {
+		fail("types must have at least one type with preview or thumbnail set to true")
 	}
 	seen := make(map[string]bool)
 	for i, t := range m.Types {
@@ -140,11 +142,11 @@ func (t *Type) validate() []error {
 	case !identifierRE.MatchString(t.ID):
 		fail("id %q must look like com.example.type", t.ID)
 	}
-	if !t.Preview && !t.Thumbnail {
-		fail("preview, thumbnail, or both must be true")
-	}
 	switch t.Declare {
 	case DeclareNone:
+		if !t.Preview && !t.Thumbnail {
+			fail("preview, thumbnail, or both must be true")
+		}
 		if t.Description != "" || t.ReferenceURL != "" || len(t.Extensions)+len(t.MIMETypes)+len(t.ConformsTo) != 0 {
 			fail(`description, extensions, mimeTypes, conformsTo, and referenceURL aren't used when declare is "none"`)
 		}

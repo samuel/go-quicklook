@@ -71,6 +71,9 @@ quicklook.json
   - "none" for a type that macOS or another app already declares. Only "id", "preview", and
     "thumbnail" are used.
 
+If both "preview" and "thumbnail" are false then the type is only declared. That's enough for macOS to
+preview text formats that conform to a type such as "public.source-code".
+
 "mimeTypes" and "referenceURL" are optional for a type, and "copyright" for the app.
 
 Logs
@@ -83,5 +86,8 @@ The log/slog output of an extension goes to the unified log:
 Example
 -------
 
-retrolook is a plugin for old graphics file formats. It uses the .qlgenerator format, which macOS 15
-and later don't load, and hasn't been converted to this package.
+retrolook is a plugin for old graphics formats: PCX, PaintShop Pro, MacPaint, and ANSI art. It also
+declares Z80 assembly files as source code so that macOS shows them as text. It's a separate module so
+that this package has no dependencies. To install it:
+
+    goql install -C retrolook

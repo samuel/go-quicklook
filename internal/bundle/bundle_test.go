@@ -79,7 +79,7 @@ func TestManifestValidation(t *testing.T) {
 		{`"imported"`, `"none"`, "aren't used"},
 		{`["t"]`, `[".t"]`, "start with a period"},
 		{`["public.data"]`, `[]`, "conformsTo"},
-		{`"preview": true`, `"preview": false`, "must be true"},
+		{`"preview": true`, `"preview": false`, "at least one type"},
 		{"]}", `, {"id": "com.example.t", "declare": "none", "preview": true}]}`, "more than once"},
 	} {
 		// Replace the last occurrence so that the closing brackets are at the end.

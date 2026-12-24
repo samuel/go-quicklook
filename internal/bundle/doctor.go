@@ -117,6 +117,10 @@ func (b *Builder) checkFile(ctx context.Context, r *report, path string) {
 	}
 	r.ok("the type of the file is %s", contentType)
 
+	if t := b.Manifest.Types[i]; !t.Preview && !t.Thumbnail {
+		r.note("the manifest only declares this type, so previews come from the system or another app")
+		return
+	}
 	for _, e := range b.Manifest.extensions() {
 		if !slices.Contains(e.types, contentType) {
 			r.note("the manifest doesn't enable the %s extension for this type", e.name)
