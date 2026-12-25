@@ -36,6 +36,8 @@ type Image struct {
 type Extension struct {
 	Point        string
 	ContentTypes []string
+	// AppID is the bundle identifier of the app that contains the extension.
+	AppID string
 	// TempDir is the temporary directory inside the sandbox.
 	TempDir string
 }

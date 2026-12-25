@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"samuelks.com/quicklook/internal/settings"
 )
 
 type dict map[string]any
@@ -181,11 +183,25 @@ func (m *Manifest) extensionInfo(e *extension) dict {
 
 const sandboxEntitlement = "com.apple.security.app-sandbox"
 
-func appEntitlements() dict { return dict{sandboxEntitlement: true} }
+// fileEntitlement gives access to files outside of the sandbox. The paths are relative to the home directory.
+const fileEntitlement = "com.apple.security.temporary-exception.files.home-relative-path"
 
-func extensionEntitlements() dict {
+func (m *Manifest) appEntitlements() dict {
+	return dict{
+		sandboxEntitlement:              true,
+		fileEntitlement + ".read-write": m.settingsPaths(),
+	}
+}
+
+// settingsPaths returns the directory with the app's settings for an entitlement.
+func (m *Manifest) settingsPaths() []any {
+	return []any{"/" + settings.RelativeDir(m.BundleID) + "/"} // the slash at the end includes its files
+}
+
+func (m *Manifest) extensionEntitlements() dict {
 	return dict{
 		sandboxEntitlement: true,
 		"com.apple.security.files.user-selected.read-only": true,
+		fileEntitlement + ".read-only":                     m.settingsPaths(),
 	}
 }

@@ -31,8 +31,8 @@ func TestPlistGolden(t *testing.T) {
 		"app.plist":              m.appInfo(&Source{Package: "example.com/a/cmd/b", Version: "v1.2.3", Sum: "h1:abc="}),
 		"preview.plist":          m.extensionInfo(exts[0]),
 		"thumbnail.plist":        m.extensionInfo(exts[1]),
-		"entitlements.plist":     extensionEntitlements(),
-		"app-entitlements.plist": appEntitlements(),
+		"entitlements.plist":     m.extensionEntitlements(),
+		"app-entitlements.plist": m.appEntitlements(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join("testdata", name)

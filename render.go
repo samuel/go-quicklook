@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,10 +15,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"samuelks.com/quicklook/internal/settings"
 )
 
 // RenderCommand is the first argument that makes [Main] run a handler and write the result to a
-// file, without Quick Look. The goql tool uses it.
+// file, without Quick Look, or list the settings. The goql tool uses it.
 const RenderCommand = "quicklook-render"
 
 var extensionsByType = map[string]string{
@@ -45,8 +48,12 @@ func renderCommand(ctx context.Context, r *registry, args []string, stdout io.Wr
 	contentType := flags.String("type", "", "content type of the file")
 	thumbnail := flags.Int("thumbnail", 0, "render a thumbnail for this size in pixels instead of a preview")
 	out := flags.String("o", "", "output file")
+	listSettings := flags.Bool("settings", false, "print the settings as JSON instead")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *listSettings {
+		return json.NewEncoder(stdout).Encode(append([]settings.Setting{}, r.settings...))
 	}
 	if flags.NArg() != 1 || *contentType == "" {
 		return errors.New("a file and content type are required")

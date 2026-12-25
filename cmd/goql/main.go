@@ -29,6 +29,7 @@ Commands:
   uninstall  remove an installed app
   list       show the installed apps
   upgrade    update apps that were installed from a published package
+  settings   show or change the settings of an installed app
   render     run a handler on a file without Quick Look and save the result
   doctor     find out why Quick Look doesn't use the extensions
 
@@ -42,6 +43,7 @@ var commands = map[string]func(context.Context, []string) error{
 	"uninstall": uninstallCommand,
 	"list":      listCommand,
 	"upgrade":   upgradeCommand,
+	"settings":  settingsCommand,
 	"render":    renderCommand,
 	"doctor":    doctorCommand,
 }
@@ -325,6 +327,40 @@ func upgrade(ctx context.Context, app *bundle.App, identity string, yes bool) er
 	}
 	fmt.Printf("Upgraded %s from %s to %s\n", app.Name, app.Source.Version, b.Source.Version)
 	return nil
+}
+
+func settingsCommand(ctx context.Context, args []string) error {
+	flags := newFlagSet("settings", "APP [NAME [VALUE]]")
+	parse(flags, args, 1, 3)
+	app, err := bundle.FindApp(ctx, flags.Arg(0))
+	if err != nil {
+		return err
+	}
+	name, value := flags.Arg(1), flags.Arg(2)
+	switch flags.NArg() {
+	case 3:
+		return app.ChangeSetting(ctx, name, value)
+	case 2:
+		s, err := app.Setting(ctx, name)
+		if err != nil {
+			return err
+		}
+		fmt.Println(s.Value)
+		return nil
+	}
+	list, err := app.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(os.Stderr, app.Name, "has no settings")
+		return nil
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	for _, s := range list {
+		fmt.Fprintf(w, "%s\t%s\t%s (%s)\n", s.Name, s.Value, s.Description, strings.Join(s.Values, ", ")) //nolint:errcheck // reported by Flush
+	}
+	return w.Flush()
 }
 
 func renderCommand(ctx context.Context, args []string) error {

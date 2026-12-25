@@ -26,7 +26,8 @@ char *gqlExtensionInfo(void) {
         if (point == nil) {
             return NULL;
         }
-        NSArray *lines = [@[ point ] arrayByAddingObjectsFromArray:supportedTypes()];
+        NSArray *lines = [@[ point, NSBundle.mainBundle.bundleIdentifier ?: @"" ]
+            arrayByAddingObjectsFromArray:supportedTypes()];
         return strdup([lines componentsJoinedByString:@"\n"].UTF8String);
     }
 }

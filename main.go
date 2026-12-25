@@ -12,6 +12,7 @@ import (
 	"runtime/debug"
 	"slices"
 
+	"samuelks.com/quicklook/internal/settings"
 	"samuelks.com/quicklook/internal/shim"
 )
 
@@ -75,6 +76,11 @@ func Main() {
 		p.images.removeAbandoned()
 	}
 	defaultRegistry.freeMemory = shim.Trim
+	if dir, err := settings.Dir(ext.AppID); err != nil {
+		slog.Error("Using the default settings", "err", err)
+	} else {
+		defaultRegistry.loadSettings = func() (map[string]string, error) { return settings.Load(dir) }
+	}
 	defaultRegistry.onStuck = func() {
 		slog.Error("Exiting because every handler is stuck")
 		os.Exit(1)

@@ -240,11 +240,11 @@ func (b *Builder) sign(ctx context.Context, tmp, app string) error {
 	}
 	// Nested code has to be signed before the app that contains it.
 	for _, e := range b.Manifest.extensions() {
-		if err := signBundle(extensionPath(app, e), extensionEntitlements()); err != nil {
+		if err := signBundle(extensionPath(app, e), b.Manifest.extensionEntitlements()); err != nil {
 			return err
 		}
 	}
-	if err := signBundle(app, appEntitlements()); err != nil {
+	if err := signBundle(app, b.Manifest.appEntitlements()); err != nil {
 		return err
 	}
 	_, err := output(ctx, "codesign", "--verify", "--deep", "--strict", app)

@@ -34,6 +34,14 @@ extensions require macOS 15 or later and cgo. They're tested on Apple silicon an
 Limits on file size, image size, time, and concurrency apply to every handler. Change them with
 `SetLimits`.
 
+Quick Look stretches and blurs images that are smaller than its window. For formats with pixel art, call
+`EnlargeImages` to enlarge them with sharp edges instead. The user can choose how with
+[`goql settings`](#settings):
+
+```go
+quicklook.EnlargeImages(quicklook.EnlargeAuto)
+```
+
 ## Building and installing
 
 Extensions have to be inside a signed app. The `goql` tool builds the app from a main package and a
@@ -61,6 +69,7 @@ goql install
 | `goql uninstall` | Remove the installed app                                     |
 | `goql list`      | Show the installed apps and where they came from             |
 | `goql upgrade`   | Update apps installed from a published package               |
+| `goql settings`  | Show or change the settings of an installed app              |
 | `goql build`     | Only build the app, for arm64 and amd64                      |
 
 Use `goql <command> -h` for the flags of a command.
@@ -92,6 +101,24 @@ Extensions and the app that contains them run in a sandbox, but an extension can
 it's asked to preview. Only install apps from people you trust.
 
 To publish an app, push its module and tag a version. The `go.mod` file can't have `replace` directives.
+
+## Settings
+
+```sh
+goql settings RetroLook              # show the settings
+goql settings RetroLook enlarge 4x   # change one
+```
+
+A change applies to the next preview. The settings are in `~/Library/Application Support/goql`, and
+`goql uninstall` removes them.
+
+| Setting   | Values                                                                                 |
+| --------- | -------------------------------------------------------------------------------------- |
+| `enlarge` | `off`: Quick Look stretches small images, which blurs them                             |
+|           | `auto`: enlarge an image just enough to fill Quick Look's smallest window              |
+|           | `2x`, `4x`, `8x`: enlarge every image, up to a size of 1280x960 pixels                 |
+
+An app only has this setting if it calls `EnlargeImages`. It doesn't change thumbnails.
 
 ## quicklook.json
 
@@ -150,7 +177,8 @@ support the same type. If it finds no problems:
   wait until you answer.
 
 Extensions run in a sandbox. They can read the file being previewed and write to `os.TempDir`, but
-can't open other files or use the network. The app that contains them is sandboxed as well.
+can't open other files or use the network, except to read their own app's settings. The app that contains
+them is sandboxed as well, and can change its settings.
 
 To show an `ImagePreview`, the library writes a TIFF file of up to about 100 MB in `os.TempDir`. An
 extension keeps the latest ones, usually up to 100 MB in total and never more than about 200 MB. The next

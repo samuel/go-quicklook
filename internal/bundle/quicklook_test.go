@@ -160,6 +160,28 @@ func TestQuickLook(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	t.Run("settings", func(t *testing.T) {
+		app, err := FindApp(t.Context(), "GoqlTest")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The image is 64 pixels wide.
+		if _, err := show(t, panel, newFile(t, "small"), "384"); err != nil {
+			t.Errorf("auto: %v", err)
+		}
+		if err := app.ChangeSetting(t.Context(), "enlarge", "3x"); err == nil {
+			t.Error("no error for an invalid value")
+		}
+		if err := app.ChangeSetting(t.Context(), "enlarge", "8x"); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := app.Setting(t.Context(), "enlarge"); err != nil || s.Value != "8x" {
+			t.Errorf("got %+v, %v", s, err)
+		}
+		if _, err := show(t, panel, newFile(t, "small"), "512"); err != nil {
+			t.Errorf("8x: %v", err)
+		}
+	})
 }
 
 // show runs a tool that shows a preview. On macOS 26, Quick Look sometimes never finishes loading, even for files that

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"runtime"
 	"runtime/cgo"
 	"runtime/debug"
@@ -57,7 +58,14 @@ func CurrentExtension() *Extension {
 	tempDir := C.gqlTempDir()
 	defer C.free(unsafe.Pointer(tempDir))
 	lines := strings.Split(C.GoString(info), "\n")
-	return &Extension{Point: lines[0], ContentTypes: lines[1:], TempDir: C.GoString(tempDir)}
+	// The identifier of an extension is the app's with one more part.
+	id := lines[1]
+	return &Extension{
+		Point:        lines[0],
+		ContentTypes: lines[2:],
+		AppID:        strings.TrimSuffix(id, path.Ext(id)),
+		TempDir:      C.GoString(tempDir),
+	}
 }
 
 // SRGBProfile returns the ICC profile of the sRGB color space.

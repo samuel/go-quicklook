@@ -145,9 +145,9 @@ func readPlist(ctx context.Context, path string, v any) error {
 	return nil
 }
 
-// Uninstall removes the app and stops its extensions.
+// Uninstall removes the app and its settings, and stops its extensions.
 func (a *App) Uninstall(ctx context.Context) error {
-	return uninstall(ctx, a.Path)
+	return uninstall(ctx, a.Path, a.BundleID)
 }
 
 // SameTypes reports whether an app built from the manifest supports and declares the same file types.

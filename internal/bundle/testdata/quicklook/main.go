@@ -25,6 +25,7 @@ type request struct {
 }
 
 func main() {
+	quicklook.EnlargeImages(quicklook.EnlargeAuto)
 	quicklook.Handle("com.descolada.goql-test.file", quicklook.Handler{
 		Preview: func(_ context.Context, req *quicklook.Request) (quicklook.Preview, error) {
 			r, err := parse(req.Path)
@@ -70,6 +71,8 @@ func preview(action string) (quicklook.Preview, error) {
 	case "image":
 		// Larger than the minimum size of Quick Look's window. It would blur a small image.
 		return &quicklook.ImagePreview{Image: quadrants(8)}, nil
+	case "small":
+		return &quicklook.ImagePreview{Image: quadrants(1)}, nil
 	case "text":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePlainText, Data: []byte("plain \u00fcnicode")}, nil
 	case "html":

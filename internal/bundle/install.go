@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"samuelks.com/quicklook/internal/settings"
 )
 
 const lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
@@ -57,6 +59,12 @@ func (b *Builder) Install(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if _, err := output(ctx, "ditto", app, dest); err != nil {
+		return "", err
+	}
+
+	if dir, err := settings.Dir(b.Manifest.BundleID); err != nil {
+		return "", err
+	} else if err := settings.Create(dir); err != nil {
 		return "", err
 	}
 
@@ -158,10 +166,10 @@ func (b *Builder) Uninstall(ctx context.Context) (bool, error) {
 	if err := b.checkReplace(ctx, app); err != nil {
 		return false, err
 	}
-	return true, uninstall(ctx, app)
+	return true, uninstall(ctx, app, b.Manifest.BundleID)
 }
 
-func uninstall(ctx context.Context, app string) error {
+func uninstall(ctx context.Context, app, bundleID string) error {
 	for _, e := range allExtensions() {
 		if path := extensionPath(app, e); exists(path) {
 			output(ctx, "pluginkit", "-r", path) //nolint:errcheck // it might not be registered
@@ -171,7 +179,14 @@ func uninstall(ctx context.Context, app string) error {
 	if err := stop(ctx, app); err != nil {
 		return err
 	}
-	return os.RemoveAll(app)
+	if err := os.RemoveAll(app); err != nil {
+		return err
+	}
+	dir, err := settings.Dir(bundleID)
+	if err != nil {
+		return err
+	}
+	return settings.Remove(dir)
 }
 
 func exists(path string) bool {
