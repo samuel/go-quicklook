@@ -70,9 +70,9 @@ func Main() {
 		p.images = &imageFiles{
 			dir:     filepath.Join(ext.TempDir, "quicklook-images"),
 			profile: shim.SRGBProfile(),
-			age:     imageFileAge,
+			maxSize: imageFilesSize,
 		}
-		p.images.removeOld()
+		p.images.removeAbandoned()
 	}
 	defaultRegistry.freeMemory = shim.Trim
 	defaultRegistry.onStuck = func() {

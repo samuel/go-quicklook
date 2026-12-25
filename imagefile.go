@@ -11,15 +11,16 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"time"
+	"slices"
+	"sync"
 
 	"samuelks.com/quicklook/internal/shim"
 )
 
 const (
-	// imageFileAge is how long the file of an image preview is kept. Quick Look opens it after the reply,
-	// and doesn't say when.
-	imageFileAge = 10 * time.Second
+	// An extension keeps its latest files up to this size, and at least minImageFiles.
+	imageFilesSize = 100 << 20
+	minImageFiles  = 2
 
 	// Small images are enlarged up to maxEnlarge times while they have at most enlargedPixels.
 	maxEnlarge     = 8
@@ -28,16 +29,27 @@ const (
 
 // imageFiles creates the files for image previews. Quick Look changes the colors if it gets an
 // image as data or draws it.
+//
+// A file has to exist while its preview is open, since Quick Look reads it again when the size of the window
+// changes. Extensions aren't told when a preview closes, so each one keeps its latest files. They stay
+// locked until the process ends, and then another extension removes them.
 type imageFiles struct {
 	dir     string
 	profile []byte // ICC profile
-	age     time.Duration
+	maxSize int64
+
+	mu    sync.Mutex
+	files []imageFile // oldest first
 }
 
-// create writes an image to a file that is removed later. The process can end before that, so removeOld has
-// to remove what earlier processes left.
-func (f *imageFiles) create(m *shim.Image) (path string, err error) {
-	f.removeOld()
+type imageFile struct {
+	file *os.File // open to hold the lock
+	size int64
+}
+
+// create writes an image to a file, and removes files that aren't needed anymore.
+func (f *imageFiles) create(m *shim.Image) (string, error) {
+	f.removeAbandoned()
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
 		return "", err
 	}
@@ -45,19 +57,34 @@ func (f *imageFiles) create(m *shim.Image) (path string, err error) {
 	if err != nil {
 		return "", err
 	}
-	defer func() {
-		err = errors.Join(err, file.Close())
-		if err != nil {
-			f.remove(file.Name())
-			return
-		}
-		time.AfterFunc(f.age, func() { f.remove(path) })
-	}()
-	return file.Name(), writeTIFF(file, m, enlargement(m.Width, m.Height), f.profile)
+	tryLock(file)
+	if err := writeTIFF(file, m, enlargement(m.Width, m.Height), f.profile); err != nil {
+		remove(file)
+		return "", err
+	}
+	fi, err := file.Stat()
+	if err != nil {
+		remove(file)
+		return "", err
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.files = append(f.files, imageFile{file, fi.Size()})
+	var total int64
+	for _, old := range f.files {
+		total += old.size
+	}
+	for len(f.files) > minImageFiles && total > f.maxSize {
+		total -= f.files[0].size
+		remove(f.files[0].file)
+		f.files = slices.Delete(f.files, 0, 1)
+	}
+	return file.Name(), nil
 }
 
-// removeOld removes files that are old enough, including the ones from other processes.
-func (f *imageFiles) removeOld() {
+// removeAbandoned removes the files of processes that ended.
+func (f *imageFiles) removeAbandoned() {
 	entries, err := os.ReadDir(f.dir)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
@@ -66,14 +93,20 @@ func (f *imageFiles) removeOld() {
 		return
 	}
 	for _, e := range entries {
-		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) >= f.age {
-			f.remove(filepath.Join(f.dir, e.Name()))
+		file, err := os.Open(filepath.Join(f.dir, e.Name()))
+		if err != nil {
+			continue // another process removed it
+		}
+		if tryLock(file) {
+			remove(file)
+		} else {
+			file.Close() //nolint:errcheck // nothing is written
 		}
 	}
 }
 
-func (f *imageFiles) remove(path string) {
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+func remove(file *os.File) {
+	if err := errors.Join(os.Remove(file.Name()), file.Close()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		slog.Error("Failed to remove the file of an image preview", "err", err)
 	}
 }

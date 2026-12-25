@@ -6,10 +6,10 @@ import (
 	"image"
 	"io"
 	"math"
-	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"testing"
-	"time"
 
 	"samuelks.com/quicklook/internal/shim"
 )
@@ -89,49 +89,55 @@ func TestEnlargement(t *testing.T) {
 }
 
 func TestImageFiles(t *testing.T) {
-	m := shimImage(image.NewRGBA(image.Rect(0, 0, 2, 2)))
-	exists := func(path string) bool {
-		_, err := os.Stat(path)
-		return err == nil
-	}
-	t.Run("removes old files", func(t *testing.T) {
-		f := &imageFiles{dir: filepath.Join(t.TempDir(), "images"), age: time.Hour}
-		oldFile, err := f.create(m)
-		if err != nil {
-			t.Fatal(err)
-		}
-		newFile, err := f.create(m)
-		if err != nil {
-			t.Fatal(err)
-		}
-		past := time.Now().Add(-2 * time.Hour)
-		if err := os.Chtimes(oldFile, past, past); err != nil {
-			t.Fatal(err)
-		}
-		f.removeOld()
-		if exists(oldFile) || !exists(newFile) {
-			t.Errorf("old file exists = %t, new file exists = %t", exists(oldFile), exists(newFile))
-		}
-	})
-	t.Run("removes its own files later", func(t *testing.T) {
-		f := &imageFiles{dir: t.TempDir(), age: 50 * time.Millisecond}
+	small := shimImage(image.NewRGBA(image.Rect(0, 0, 1, 1)))
+	large := shimImage(image.NewRGBA(image.Rect(0, 0, 100, 100)))
+	create := func(t *testing.T, f *imageFiles, m *shim.Image) string {
+		t.Helper()
 		path, err := f.create(m)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for deadline := time.Now().Add(5 * time.Second); exists(path); time.Sleep(10 * time.Millisecond) {
-			if time.Now().After(deadline) {
-				t.Fatal("file still exists")
-			}
+		return path
+	}
+	check := func(t *testing.T, dir string, want ...string) {
+		t.Helper()
+		got, err := filepath.Glob(filepath.Join(dir, "*"))
+		if err != nil {
+			t.Fatal(err)
 		}
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("files = %v, want %v", got, want)
+		}
+	}
+	t.Run("keeps the latest", func(t *testing.T) {
+		f := &imageFiles{dir: filepath.Join(t.TempDir(), "images"), maxSize: 100_000}
+		a, b, c := create(t, f, small), create(t, f, small), create(t, f, small)
+		check(t, f.dir, a, b, c)
+		d := create(t, f, large) // over the maximum by itself
+		check(t, f.dir, c, d)
+		e := create(t, f, small)
+		check(t, f.dir, d, e)
+	})
+	t.Run("removes abandoned files", func(t *testing.T) {
+		if runtime.GOOS != "darwin" {
+			t.Skip("requires macOS")
+		}
+		ended := &imageFiles{dir: t.TempDir(), maxSize: math.MaxInt64}
+		running := &imageFiles{dir: ended.dir, maxSize: math.MaxInt64}
+		create(t, ended, small)
+		a := create(t, running, small)
+		if err := ended.files[0].file.Close(); err != nil { // releases the lock
+			t.Fatal(err)
+		}
+		(&imageFiles{dir: ended.dir}).removeAbandoned()
+		check(t, ended.dir, a)
 	})
 	t.Run("leaves nothing after a failure", func(t *testing.T) {
-		f := &imageFiles{dir: t.TempDir(), age: time.Hour}
+		f := &imageFiles{dir: t.TempDir()}
 		if _, err := f.create(&shim.Image{Width: math.MaxInt32, Height: 1}); err == nil {
 			t.Error("expected an error")
 		}
-		if entries, err := os.ReadDir(f.dir); err != nil || len(entries) != 0 {
-			t.Errorf("files = %v, %v", entries, err)
-		}
+		check(t, f.dir)
 	})
 }

@@ -122,13 +122,8 @@ func TestQuickLook(t *testing.T) {
 		{"file", "text a file", nil},
 		{"html", "html a page 64", nil},
 		{"image", "remote", checkImagePreview},
-		{"files", "text has files: true", nil},
 		{"image open", "remote", checkImagePreview},
-		{"image early", "remote", checkImagePreview},
-		{"image hold", "remote", checkImagePreview},
-		{"kept open", "remote", checkImagePreview},
-		{"kept early", "remote", checkImagePreview},
-		{"files", "text has files: false", nil},
+		{"files", "text 0 files", nil},
 		{"pdf", "remote", checkPDFPreview},
 		{"error", "none", nil},
 		{"panic", "none", nil},
@@ -139,19 +134,17 @@ func TestQuickLook(t *testing.T) {
 			picture := filepath.Join(t.ArtifactDir(), tc.action+".png")
 			start := time.Now()
 			action, open := strings.CutSuffix(tc.action, " open")
-			action = strings.Fields(action)[0]
 			args := []string{newFile(t, action), picture}
-			if strings.HasSuffix(tc.action, "early") {
-				args = append(args, "2")
-			}
-			if strings.HasSuffix(tc.action, "hold") {
-				args = append(args, "-12")
-			}
 			if open {
-				args = append(args, "12") // the image's file is removed after 10
+				args = append(args, "2")
 			}
 			got, err := output(t.Context(), previewer, args...)
 			t.Logf("took %v", time.Since(start).Round(time.Millisecond))
+			// The process of the last preview can take a moment to end.
+			for i := 0; i < 10 && tc.action == "files" && strings.TrimSpace(got) != tc.want; i++ {
+				time.Sleep(time.Second)
+				got, err = output(t.Context(), previewer, newFile(t, tc.action), picture)
+			}
 			if got = strings.TrimSpace(got); err != nil || got != tc.want {
 				t.Errorf("got %q, %v, want %q", got, err, tc.want)
 				return
