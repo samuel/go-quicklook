@@ -155,6 +155,23 @@ func TestQuickLook(t *testing.T) {
 			}
 		})
 	}
+	if os.Getenv("STRESS") != "" {
+		for start, i := time.Now(), 0; time.Since(start) < 4*time.Minute; i++ {
+			for _, action := range []string{"image", "text"} {
+				t.Run(fmt.Sprintf("stress %s %d", action, i), func(t *testing.T) {
+					start := time.Now()
+					got, err := output(t.Context(), previewer, newFile(t, action), filepath.Join(t.TempDir(), "x.png"))
+					t.Logf("STRESS %s %v", action, time.Since(start).Round(time.Millisecond))
+					if got = strings.TrimSpace(got); err != nil || (got != "remote" && got != "text plain \u00fcnicode") {
+						t.Errorf("got %q, %v", got, err)
+						log, _ := output(t.Context(), "/usr/bin/log", "show", "--last", "50s", "--info", "--style", "compact", "--predicate",
+							`eventMessage CONTAINS[c] "goql" OR process CONTAINS "GoqlTest" OR (process == "preview" AND subsystem CONTAINS[c] "quicklook")`)
+						t.Log(log)
+					}
+				})
+			}
+		}
+	}
 	t.Run("window size", func(t *testing.T) {
 		if _, err := output(t.Context(), panel, newFile(t, "image"), "512"); err != nil {
 			t.Error(err)
