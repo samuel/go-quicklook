@@ -6,9 +6,10 @@ import (
 	"image"
 	"io"
 	"math"
+	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
+	"sync"
 	"testing"
 
 	"samuelks.com/quicklook/internal/shim"
@@ -106,9 +107,6 @@ func TestImageFiles(t *testing.T) {
 		check(t, f.dir, d, e)
 	})
 	t.Run("removes abandoned files", func(t *testing.T) {
-		if runtime.GOOS != "darwin" {
-			t.Skip("requires macOS")
-		}
 		ended := &imageFiles{dir: t.TempDir(), maxSize: math.MaxInt64}
 		running := &imageFiles{dir: ended.dir, maxSize: math.MaxInt64}
 		create(t, ended, small)
@@ -118,6 +116,28 @@ func TestImageFiles(t *testing.T) {
 		}
 		(&imageFiles{dir: ended.dir}).removeAbandoned()
 		check(t, ended.dir, a)
+	})
+	t.Run("keeps new files during a cleanup", func(t *testing.T) {
+		// Each one stands for a process.
+		dir := t.TempDir()
+		var wg sync.WaitGroup
+		for range 8 {
+			f := &imageFiles{dir: dir, maxSize: math.MaxInt64}
+			wg.Go(func() {
+				for range 50 {
+					path, err := f.create(small)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					if _, err := os.Stat(path); err != nil {
+						t.Error(err)
+						return
+					}
+				}
+			})
+		}
+		wg.Wait()
 	})
 	t.Run("leaves nothing after a failure", func(t *testing.T) {
 		f := &imageFiles{dir: t.TempDir()}

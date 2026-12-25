@@ -49,11 +49,10 @@ func (f *imageFiles) create(m *shim.Image) (string, error) {
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
 		return "", err
 	}
-	file, err := os.CreateTemp(f.dir, "*.tiff")
+	file, err := f.createLocked()
 	if err != nil {
 		return "", err
 	}
-	tryLock(file)
 	if err := writeTIFF(file, m, f.profile); err != nil {
 		remove(file)
 		return "", err
@@ -77,6 +76,24 @@ func (f *imageFiles) create(m *shim.Image) (string, error) {
 		f.files = slices.Delete(f.files, 0, 1)
 	}
 	return file.Name(), nil
+}
+
+// createLocked creates an empty file and locks it. Until it's locked, another preview or process can take it for
+// an abandoned one and remove it.
+func (f *imageFiles) createLocked() (*os.File, error) {
+	for range 100 {
+		file, err := os.CreateTemp(f.dir, "*.tiff")
+		if err != nil {
+			return nil, err
+		}
+		if tryLock(file) {
+			if _, err := os.Stat(file.Name()); err == nil {
+				return file, nil
+			}
+		}
+		remove(file)
+	}
+	return nil, errors.New("can't lock the file of an image preview")
 }
 
 // removeAbandoned removes the files of processes that ended.
