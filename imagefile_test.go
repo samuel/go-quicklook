@@ -22,7 +22,7 @@ func TestWriteTIFF(t *testing.T) {
 	}}
 	profile := []byte("odd")
 	var buf bytes.Buffer
-	if err := writeTIFF(&buf, m, 2, profile); err != nil {
+	if err := writeTIFF(&buf, m, profile); err != nil {
 		t.Fatal(err)
 	}
 	b := buf.Bytes()
@@ -48,49 +48,35 @@ func TestWriteTIFF(t *testing.T) {
 		values[f.Tag] = f
 	}
 	for tag, want := range map[uint16]uint32{
-		tiffWidth: 4, tiffHeight: 4, tiffRowsPerStrip: 4, tiffStripByteCounts: 64, tiffExtraSamples: 1,
+		tiffWidth: 2, tiffHeight: 2, tiffRowsPerStrip: 2, tiffStripByteCounts: 16, tiffExtraSamples: 1,
 	} {
 		if got := values[tag].Value; got != want {
 			t.Errorf("tag %d = %d, want %d", tag, got, want)
 		}
 	}
-	if got := binary.LittleEndian.Uint32(b[values[tiffXResolution].Value:]); got != 144 {
-		t.Errorf("resolution = %d, want 144", got)
+	if got := binary.LittleEndian.Uint32(b[values[tiffXResolution].Value:]); got != 72 {
+		t.Errorf("resolution = %d, want 72", got)
 	}
 	icc := values[tiffICCProfile]
 	if got := b[icc.Value:][:icc.Count]; !bytes.HasPrefix(got, profile) {
 		t.Errorf("profile = %q", got)
 	}
 	var want []byte
-	for _, v := range []byte{1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 4, 4, 3, 3, 4, 4} {
+	for _, v := range []byte{1, 2, 3, 4} {
 		want = append(want, v, v, v, 255)
 	}
 	if got := b[values[tiffStripOffsets].Value:]; !bytes.Equal(got, want) {
 		t.Errorf("pixels = %v, want %v", got, want)
 	}
 
-	if err := writeTIFF(io.Discard, &shim.Image{Width: math.MaxInt32, Height: 1}, 1, nil); err == nil {
+	if err := writeTIFF(io.Discard, &shim.Image{Width: math.MaxInt32, Height: 1}, nil); err == nil {
 		t.Error("no error for an image that's too large for the format")
-	}
-}
-
-func TestEnlargement(t *testing.T) {
-	for _, tc := range []struct{ width, height, want int }{
-		{1, 1, 8},
-		{320, 200, 8},
-		{640, 480, 3},
-		{1920, 1080, 1},
-		{10000, 10000, 1},
-	} {
-		if got := enlargement(tc.width, tc.height); got != tc.want {
-			t.Errorf("%dx%d: got %d, want %d", tc.width, tc.height, got, tc.want)
-		}
 	}
 }
 
 func TestImageFiles(t *testing.T) {
 	small := shimImage(image.NewRGBA(image.Rect(0, 0, 1, 1)))
-	large := shimImage(image.NewRGBA(image.Rect(0, 0, 100, 100)))
+	large := shimImage(image.NewRGBA(image.Rect(0, 0, 200, 200)))
 	create := func(t *testing.T, f *imageFiles, m *shim.Image) string {
 		t.Helper()
 		path, err := f.create(m)

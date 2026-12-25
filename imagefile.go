@@ -21,10 +21,6 @@ const (
 	// An extension keeps its latest files up to this size, and at least minImageFiles.
 	imageFilesSize = 100 << 20
 	minImageFiles  = 2
-
-	// Small images are enlarged up to maxEnlarge times while they have at most enlargedPixels.
-	maxEnlarge     = 8
-	enlargedPixels = 4_100_000
 )
 
 // imageFiles creates the files for image previews. Quick Look changes the colors if it gets an
@@ -58,7 +54,7 @@ func (f *imageFiles) create(m *shim.Image) (string, error) {
 		return "", err
 	}
 	tryLock(file)
-	if err := writeTIFF(file, m, enlargement(m.Width, m.Height), f.profile); err != nil {
+	if err := writeTIFF(file, m, f.profile); err != nil {
 		remove(file)
 		return "", err
 	}
@@ -111,16 +107,6 @@ func remove(file *os.File) {
 	}
 }
 
-// enlargement returns how many times to repeat the pixels of an image. Quick Look blurs a small image to
-// fill the window, which this makes invisible.
-func enlargement(width, height int) int {
-	n := 1
-	for n < maxEnlarge && int64(width)*int64(height)*int64((n+1)*(n+1)) <= enlargedPixels {
-		n++
-	}
-	return n
-}
-
 // Tags and types of TIFF fields.
 const (
 	tiffWidth           = 256
@@ -150,9 +136,9 @@ type tiffField struct {
 	Count, Value uint32
 }
 
-// writeTIFF writes an uncompressed image with each pixel repeated n times in both directions. The resolution
-// keeps its displayed size the same.
-func writeTIFF(w io.Writer, m *shim.Image, n int, profile []byte) error {
+// writeTIFF writes an uncompressed image. Quick Look ignores its resolution, and opens a window with one point
+// per pixel.
+func writeTIFF(w io.Writer, m *shim.Image, profile []byte) error {
 	const (
 		headerSize = 8
 		fieldCount = 14
@@ -163,10 +149,10 @@ func writeTIFF(w io.Writer, m *shim.Image, n int, profile []byte) error {
 	if len(profile)%2 != 0 {
 		profile = append(profile[:len(profile):len(profile)], 0) // offsets have to be even
 	}
-	if int64(m.Width*n)*int64(m.Height*n)*4 > math.MaxUint32-int64(icc+len(profile)) {
+	if int64(m.Width)*int64(m.Height)*4 > math.MaxUint32-int64(icc+len(profile)) {
 		return fmt.Errorf("%w: image is %dx%d", ErrTooLarge, m.Width, m.Height)
 	}
-	width, height := uint32(m.Width*n), uint32(m.Height*n)
+	width, height := uint32(m.Width), uint32(m.Height)
 	alpha := uint32(2)
 	if m.Premultiplied {
 		alpha = 1
@@ -194,29 +180,16 @@ func writeTIFF(w io.Writer, m *shim.Image, n int, profile []byte) error {
 		},
 		uint32(0), // no other images
 		[4]uint16{8, 8, 8, 8},
-		[2]uint32{uint32(72 * n), 1},
+		[2]uint32{72, 1},
 		profile,
 	} {
 		if err := binary.Write(bw, binary.LittleEndian, v); err != nil {
 			return err
 		}
 	}
-	enlarged := make([]byte, 0, m.Width*n*4)
 	for y := range m.Height {
-		row := m.Pix[y*m.Stride:][:m.Width*4]
-		if n > 1 {
-			enlarged = enlarged[:0]
-			for x := range m.Width {
-				for range n {
-					enlarged = append(enlarged, row[x*4:x*4+4]...)
-				}
-			}
-			row = enlarged
-		}
-		for range n {
-			if _, err := bw.Write(row); err != nil {
-				return err
-			}
+		if _, err := bw.Write(m.Pix[y*m.Stride:][:m.Width*4]); err != nil {
+			return err
 		}
 	}
 	return bw.Flush()

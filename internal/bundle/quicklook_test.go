@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -32,6 +34,7 @@ func TestQuickLook(t *testing.T) {
 	}
 	thumbnailer := compileTool(t, "thumbnail", "AppKit", "QuickLookThumbnailing")
 	previewer := compileTool(t, "preview", "AppKit", "Quartz", "WebKit")
+	panel := compileTool(t, "panel", "AppKit", "Quartz")
 	t.Cleanup(func() {
 		// The context of the test is already canceled.
 		if removed, err := b.Uninstall(context.Background()); err != nil || !removed {
@@ -154,6 +157,30 @@ func TestQuickLook(t *testing.T) {
 			}
 		})
 	}
+	t.Run("window size", func(t *testing.T) {
+		want := filepath.Join(t.TempDir(), "plain.png")
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 512, 256))); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(want, buf.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		paths := []string{newFile(t, "image"), want}
+		sizes, errs := make([]string, len(paths)), make([]error, len(paths))
+		var wg sync.WaitGroup
+		for i, path := range paths {
+			wg.Go(func() { sizes[i], errs[i] = output(t.Context(), panel, path) })
+		}
+		wg.Wait()
+		if err := errors.Join(errs...); err != nil {
+			t.Fatal(err)
+		}
+		if sizes[0] != sizes[1] {
+			t.Errorf("got %q, want %q, the size for a PNG file", sizes[0], sizes[1])
+		}
+		t.Logf("%q", sizes)
+	})
 }
 
 // compileTool compiles testdata/NAME.m and returns the path of the program.
