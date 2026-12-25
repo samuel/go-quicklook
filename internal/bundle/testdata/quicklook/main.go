@@ -40,12 +40,12 @@ func main() {
 			}
 			switch r.Action {
 			case "image":
-				return quadrants(), nil
+				return quadrants(1), nil
 			case "sandbox":
 				if err := checkSandbox(r); err != nil {
 					return nil, err
 				}
-				return quadrants(), nil
+				return quadrants(1), nil
 			case "panic":
 				panic("test")
 			default:
@@ -68,11 +68,12 @@ func parse(path string) (request, error) {
 func preview(action string) (quicklook.Preview, error) {
 	switch action {
 	case "image":
-		return &quicklook.ImagePreview{Image: quadrants()}, nil
+		// Larger than the minimum size of Quick Look's window. It would blur a small image.
+		return &quicklook.ImagePreview{Image: quadrants(8)}, nil
 	case "text":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePlainText, Data: []byte("plain \u00fcnicode")}, nil
 	case "html":
-		m, err := quicklook.ImageAttachment(quadrants())
+		m, err := quicklook.ImageAttachment(quadrants(1))
 		return &quicklook.DataPreview{
 			ContentType: quicklook.TypeHTML,
 			Data:        []byte(`<!DOCTYPE html><body>a page<img src="cid:image">`),
@@ -83,6 +84,13 @@ func preview(action string) (quicklook.Preview, error) {
 	case "file":
 		name := filepath.Join(os.TempDir(), "goql-test.txt")
 		return &quicklook.FilePreview{Path: name}, os.WriteFile(name, []byte("a file"), 0o600)
+	case "files":
+		// The files of earlier image previews.
+		files, err := os.ReadDir(filepath.Join(os.TempDir(), "quicklook-images"))
+		return &quicklook.DataPreview{
+			ContentType: quicklook.TypePlainText,
+			Data:        fmt.Appendf(nil, "%d files", len(files)),
+		}, err
 	case "invalid":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePDF, Data: []byte("not a PDF")}, nil
 	case "panic":
@@ -103,12 +111,12 @@ endstream endobj
 trailer <</Root 1 0 R>>
 `
 
-// quadrants returns an image that shows whether it's flipped, stretched, or has the wrong colors. It's
-// part of a larger image so that the rows aren't contiguous.
-func quadrants() image.Image {
-	m := image.NewNRGBA(image.Rect(0, 0, 100, 100))
+// quadrants returns an image that shows whether it's flipped, stretched, or has the wrong colors. Its size is
+// 64x32 multiplied by scale. It's part of a larger image so that the rows aren't contiguous.
+func quadrants(scale int) image.Image {
+	m := image.NewNRGBA(image.Rect(0, 0, 100*scale, 100*scale))
 	draw.Draw(m, m.Rect, image.NewUniform(color.White), image.Point{}, draw.Src)
-	r := image.Rect(10, 20, 74, 52)
+	r := image.Rect(10*scale, 20*scale, 74*scale, 52*scale)
 	mid := r.Min.Add(r.Size().Div(2))
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		for x := r.Min.X; x < r.Max.X; x++ {

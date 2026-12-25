@@ -32,6 +32,7 @@ func TestQuickLook(t *testing.T) {
 	}
 	thumbnailer := compileTool(t, "thumbnail", "AppKit", "QuickLookThumbnailing")
 	previewer := compileTool(t, "preview", "AppKit", "Quartz", "WebKit")
+	panel := compileTool(t, "panel", "AppKit", "Quartz")
 	t.Cleanup(func() {
 		// The context of the test is already canceled.
 		if removed, err := b.Uninstall(context.Background()); err != nil || !removed {
@@ -122,6 +123,8 @@ func TestQuickLook(t *testing.T) {
 		{"file", "text a file", nil},
 		{"html", "html a page 64", nil},
 		{"image", "remote", checkImagePreview},
+		{"image open", "remote", checkImagePreview},
+		{"files", "text 0 files", nil},
 		{"pdf", "remote", checkPDFPreview},
 		{"error", "none", nil},
 		{"panic", "none", nil},
@@ -131,8 +134,18 @@ func TestQuickLook(t *testing.T) {
 		t.Run("preview "+tc.action, func(t *testing.T) {
 			picture := filepath.Join(t.ArtifactDir(), tc.action+".png")
 			start := time.Now()
-			got, err := output(t.Context(), previewer, newFile(t, tc.action), picture)
+			action, open := strings.CutSuffix(tc.action, " open")
+			args := []string{newFile(t, action), picture}
+			if open {
+				args = append(args, "2")
+			}
+			got, err := output(t.Context(), previewer, args...)
 			t.Logf("took %v", time.Since(start).Round(time.Millisecond))
+			// The process of the last preview can take a moment to end.
+			for i := 0; i < 10 && tc.action == "files" && strings.TrimSpace(got) != tc.want; i++ {
+				time.Sleep(time.Second)
+				got, err = output(t.Context(), previewer, newFile(t, tc.action), picture)
+			}
 			if got = strings.TrimSpace(got); err != nil || got != tc.want {
 				t.Errorf("got %q, %v, want %q", got, err, tc.want)
 				return
@@ -142,6 +155,11 @@ func TestQuickLook(t *testing.T) {
 			}
 		})
 	}
+	t.Run("window size", func(t *testing.T) {
+		if _, err := output(t.Context(), panel, newFile(t, "image"), "512"); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 // compileTool compiles testdata/NAME.m and returns the path of the program.
@@ -282,13 +300,12 @@ func findColor(t *testing.T, m image.Image, c color.Color) image.Rectangle {
 	return r
 }
 
-// near allows for the blurred edges of an enlarged image.
-func near(a, b int) bool { return max(a, b)-min(a, b) <= 12 }
+// near allows for slightly blurred edges.
+func near(a, b int) bool { return max(a, b)-min(a, b) <= 4 }
 
-// similar allows for the color profile of the display, and for Quick Look, which changes the colors of images
-// from extensions by up to 27. It shows the same images correctly when they're opened as files.
+// similar allows for the color profile of the display.
 func similar(a, b color.Color) bool {
-	const tolerance = 32 * 0x101
+	const tolerance = 8 * 0x101
 	r1, g1, b1, _ := a.RGBA()
 	r2, g2, b2, _ := b.RGBA()
 	return max(r1, r2)-min(r1, r2) <= tolerance && max(g1, g2)-min(g1, g2) <= tolerance && max(b1, b2)-min(b1, b2) <= tolerance

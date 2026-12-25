@@ -60,6 +60,13 @@ func CurrentExtension() *Extension {
 	return &Extension{Point: lines[0], ContentTypes: lines[1:], TempDir: C.GoString(tempDir)}
 }
 
+// SRGBProfile returns the ICC profile of the sRGB color space.
+func SRGBProfile() []byte {
+	p := C.gqlSRGBProfile()
+	defer C.free(p.data)
+	return C.GoBytes(p.data, C.int(p.len))
+}
+
 // Run serves requests using the provider. It must be called from the main goroutine of a process
 // that is an extension. It returns the exit code.
 func Run(p Provider) int {
@@ -130,12 +137,6 @@ func gqlPreview(contentType, path *C.char) C.gql_reply {
 			return C.gql_reply{}, errors.New("no preview")
 		}
 		var out C.gql_reply
-		// Do everything that can fail before allocating C memory.
-		if r.Image != nil {
-			if out.image, err = p.image(r.Image); err != nil {
-				return C.gql_reply{}, err
-			}
-		}
 		out.data = p.bytes(r.Data)
 		attachments := make([]C.gql_attachment, len(r.Attachments))
 		for i, a := range r.Attachments {

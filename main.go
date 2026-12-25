@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 
@@ -64,12 +65,21 @@ func Main() {
 	for _, contentType := range defaultRegistry.missing(ext) {
 		slog.Error("No handler for a content type in Info.plist", "point", ext.Point, "contentType", contentType)
 	}
+	p := provider{registry: defaultRegistry}
+	if ext.Point == shim.PointPreview {
+		p.images = &imageFiles{
+			dir:     filepath.Join(ext.TempDir, "quicklook-images"),
+			profile: shim.SRGBProfile(),
+			maxSize: imageFilesSize,
+		}
+		p.images.removeAbandoned()
+	}
 	defaultRegistry.freeMemory = shim.Trim
 	defaultRegistry.onStuck = func() {
 		slog.Error("Exiting because every handler is stuck")
 		os.Exit(1)
 	}
-	os.Exit(shim.Run(provider{defaultRegistry}))
+	os.Exit(shim.Run(p))
 }
 
 func (r *registry) contentTypes() []string {
@@ -94,6 +104,7 @@ func (r *registry) missing(ext *shim.Extension) []string {
 // provider converts between the registry and the shim.
 type provider struct {
 	*registry
+	images *imageFiles // nil in a thumbnail extension
 }
 
 func (p provider) Preview(contentType, path string) (*shim.Reply, error) {
@@ -101,6 +112,18 @@ func (p provider) Preview(contentType, path string) (*shim.Reply, error) {
 	if err != nil {
 		slog.Error("Preview failed", "contentType", contentType, "err", err)
 		return nil, err
+	}
+	if ip, ok := preview.(*ImagePreview); ok {
+		title := ip.Title
+		if title == "" {
+			title = filepath.Base(path)
+		}
+		file, err := p.images.create(shimImage(ip.Image))
+		if err != nil {
+			slog.Error("Failed to write an image preview", "err", err)
+			return nil, err
+		}
+		return &shim.Reply{Title: title, Path: file}, nil
 	}
 	return shimReply(preview), nil
 }
@@ -118,10 +141,9 @@ func (p provider) Thumbnail(contentType, path string, maxWidth, maxHeight int) (
 	return shimImage(m), nil
 }
 
+// shimReply converts any preview except an image.
 func shimReply(preview Preview) *shim.Reply {
 	switch p := preview.(type) {
-	case *ImagePreview:
-		return &shim.Reply{Title: p.Title, Image: shimImage(p.Image)}
 	case *FilePreview:
 		return &shim.Reply{Title: p.Title, Path: p.Path}
 	case *DataPreview:

@@ -42,5 +42,7 @@ char *gqlExtensionInfo(void);
 // isn't an app.
 int gqlShowApp(void);
 char *gqlTempDir(void);
+// gqlSRGBProfile returns an ICC profile. The data is allocated with malloc.
+gql_bytes gqlSRGBProfile(void);
 int gqlRun(void);
 void gqlLog(const char *message, size_t len);

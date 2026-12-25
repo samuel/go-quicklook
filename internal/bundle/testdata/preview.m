@@ -4,7 +4,8 @@
 //   remote           a view that another process draws, such as an image or PDF. With permission to record
 //                    the screen, which its pixels require, PNG is a picture of the window.
 //   none             the icon that Quick Look shows for a file without a preview
-// Usage: preview FILE PNG
+// Usage: preview FILE PNG [SECONDS]
+// With SECONDS, it waits that long and then enlarges the window before it takes the picture.
 
 #import <AppKit/AppKit.h>
 #import <Quartz/Quartz.h>
@@ -108,7 +109,7 @@ static NSData *waitForPicture(NSWindow *window) {
 
 int main(int argc, char *argv[]) {
     @autoreleasepool {
-        if (argc != 3) {
+        if (argc != 3 && argc != 4) {
             return 2;
         }
         [NSApplication sharedApplication];
@@ -139,6 +140,11 @@ int main(int argc, char *argv[]) {
             fprintf(stderr, "timed out with these views:\n");
             dump(view, 0);
         } else {
+            if (argc == 4) {
+                runFor(atof(argv[3]));
+                [window setContentSize:NSMakeSize(800, 600)];
+                runFor(0.5);
+            }
             if ([result isEqualToString:@"remote"] && CGPreflightScreenCaptureAccess()) {
                 NSData *png = waitForPicture(window);
                 if (![png writeToFile:@(argv[2]) atomically:YES]) {

@@ -24,7 +24,8 @@ type Preview interface {
 	validate() error
 }
 
-// ImagePreview displays an image.
+// ImagePreview displays an image. In an extension it's written to a file in [os.TempDir], which is removed
+// when it's not needed anymore.
 type ImagePreview struct {
 	// Title replaces the file name in the preview window when set.
 	Title string
