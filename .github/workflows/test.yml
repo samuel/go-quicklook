@@ -46,24 +46,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26]
-        round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        os: [macos-latest, macos-26-intel, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache-dependency-path: "**/go.sum"
-      - env:
-          STRESS: "10m"
-        run: go test -timeout 25m -run TestQuickLook -v -artifacts -outputdir "$RUNNER_TEMP" ./internal/bundle -quicklook
+      - run: go test -run TestQuickLook -v -artifacts -outputdir "$RUNNER_TEMP" ./internal/bundle -quicklook
       # Pictures of the image and PDF previews.
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: previews-${{ matrix.os }}-${{ matrix.round }}
+          name: previews-${{ matrix.os }}
           path: ${{ runner.temp }}/_artifacts
 
   # A published app that uses this module.

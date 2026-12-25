@@ -113,9 +113,6 @@ func (p provider) Preview(contentType, path string) (*shim.Reply, error) {
 		slog.Error("Preview failed", "contentType", contentType, "err", err)
 		return nil, err
 	}
-	if ip, ok := preview.(*ImagePreview); ok && ip.Title == "drawn" {
-		return &shim.Reply{Title: ip.Title, Image: shimImage(ip.Image)}, nil
-	}
 	if ip, ok := preview.(*ImagePreview); ok {
 		title := ip.Title
 		if title == "" {

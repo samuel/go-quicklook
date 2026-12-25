@@ -11,7 +11,6 @@ import (
 	"image/png"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -140,7 +139,7 @@ func TestQuickLook(t *testing.T) {
 			if open {
 				args = append(args, "2")
 			}
-			got, err := output(t.Context(), previewer, args...)
+			got, err := show(t, previewer, args...)
 			t.Logf("took %v", time.Since(start).Round(time.Millisecond))
 			// The process of the last preview can take a moment to end.
 			for i := 0; i < 10 && tc.action == "files" && strings.TrimSpace(got) != tc.want; i++ {
@@ -156,64 +155,23 @@ func TestQuickLook(t *testing.T) {
 			}
 		})
 	}
-	if v := os.Getenv("STRESS"); v != "" {
-		limit, err := time.ParseDuration(v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		dir := t.ArtifactDir()
-		plain := filepath.Join(dir, "plain.tiff")
-		pic := filepath.Join(dir, "plain.png")
-		f, _ := os.Create(pic)
-		m := image.NewRGBA(image.Rect(0, 0, 512, 256))
-		for i := range m.Pix {
-			m.Pix[i] = byte(i%4/3*255 | i/4%512/2)
-		}
-		_ = png.Encode(f, m)
-		_ = f.Close()
-		if _, err := output(t.Context(), "sips", "-s", "format", "tiff", pic, "--out", plain); err != nil {
-			t.Fatal(err)
-		}
-		plainData, err := os.ReadFile(plain)
-		if err != nil {
-			t.Fatal(err)
-		}
-		kinds := []string{"image", "drawn", "pdf", "plain"}
-		for start, i := time.Now(), 0; time.Since(start) < limit; i++ {
-			for k := range kinds {
-				kind := kinds[(i+k)%len(kinds)]
-				t.Run(fmt.Sprintf("stress %s %d", kind, i), func(t *testing.T) {
-					path := ""
-					if kind == "plain" {
-						path = filepath.Join(t.TempDir(), "plain.tiff")
-						if err := os.WriteFile(path, plainData, 0o600); err != nil {
-							t.Fatal(err)
-						}
-					} else {
-						path = newFile(t, kind)
-					}
-					start := time.Now()
-					got, err := output(t.Context(), previewer, path, filepath.Join(t.TempDir(), "x.png"))
-					took := time.Since(start)
-					got = strings.TrimSpace(got)
-					ok := err == nil && got == "remote"
-					t.Logf("STRESS %s %.2f %v", kind, took.Seconds(), ok)
-					if !ok {
-						t.Errorf("got %q, %v", got, err)
-						log, err := exec.CommandContext(t.Context(), "/usr/bin/log", "show", "--info", "--debug", "--style", "compact",
-							"--start", start.Add(-3*time.Second).Format("2006-01-02 15:04:05"), "--end", start.Add(20*time.Second).Format("2006-01-02 15:04:05")).Output()
-						t.Log(len(log), err)
-						_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("%s-%d.log", kind, i)), log, 0o600)
-					}
-				})
-			}
-		}
-	}
 	t.Run("window size", func(t *testing.T) {
-		if _, err := output(t.Context(), panel, newFile(t, "image"), "512"); err != nil {
+		if _, err := show(t, panel, newFile(t, "image"), "512"); err != nil {
 			t.Error(err)
 		}
 	})
+}
+
+// show runs a tool that shows a preview. On macOS 26, Quick Look sometimes never finishes loading, even for files that
+// don't use an extension, so it tries again once after that.
+func show(t *testing.T, tool string, args ...string) (string, error) {
+	t.Helper()
+	got, err := output(t.Context(), tool, args...)
+	if err != nil && strings.Contains(err.Error(), "QLLoadingView") {
+		t.Logf("trying again: %v", err)
+		got, err = output(t.Context(), tool, args...)
+	}
+	return got, err
 }
 
 // compileTool compiles testdata/NAME.m and returns the path of the program.

@@ -10,7 +10,6 @@ type Provider interface {
 // Reply is a preview. Data is only used if Path is empty.
 type Reply struct {
 	Title string
-	Image *Image
 	Path  string
 
 	ContentType   string

@@ -190,20 +190,7 @@ static QLPreviewReply *makePreview(gql_reply r) {
     free(r.attachments);
 
     QLPreviewReply *reply = nil;
-    if (r.image.pix.data != NULL) {
-        id image = makeImage(r.image, memory);
-        CGSize size = CGSizeMake(r.image.width, r.image.height);
-        if (image != nil) {
-            reply = [[QLPreviewReply alloc]
-                initWithContextSize:size
-                           isBitmap:YES
-                       drawingBlock:^BOOL(CGContextRef ctx, QLPreviewReply *reply, NSError **error) {
-                           CGContextDrawImage(ctx, CGRectMake(0, 0, size.width, size.height),
-                                              (__bridge CGImageRef)image);
-                           return YES;
-                       }];
-        }
-    } else if (path != nil) {
+    if (path != nil) {
         reply = [[QLPreviewReply alloc] initWithFileURL:[NSURL fileURLWithPath:path]];
     } else {
         UTType *type = [UTType typeWithIdentifier:contentType];
