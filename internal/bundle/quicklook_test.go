@@ -124,6 +124,10 @@ func TestQuickLook(t *testing.T) {
 		{"image", "remote", checkImagePreview},
 		{"files", "text has files: true", nil},
 		{"image open", "remote", checkImagePreview},
+		{"image early", "remote", checkImagePreview},
+		{"image hold", "remote", checkImagePreview},
+		{"kept open", "remote", checkImagePreview},
+		{"kept early", "remote", checkImagePreview},
 		{"files", "text has files: false", nil},
 		{"pdf", "remote", checkPDFPreview},
 		{"error", "none", nil},
@@ -135,7 +139,14 @@ func TestQuickLook(t *testing.T) {
 			picture := filepath.Join(t.ArtifactDir(), tc.action+".png")
 			start := time.Now()
 			action, open := strings.CutSuffix(tc.action, " open")
+			action = strings.Fields(action)[0]
 			args := []string{newFile(t, action), picture}
+			if strings.HasSuffix(tc.action, "early") {
+				args = append(args, "2")
+			}
+			if strings.HasSuffix(tc.action, "hold") {
+				args = append(args, "-12")
+			}
 			if open {
 				args = append(args, "12") // the image's file is removed after 10
 			}

@@ -10,6 +10,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"image/png"
 	"net"
 	"os"
 	"path/filepath"
@@ -83,6 +84,14 @@ func preview(action string) (quicklook.Preview, error) {
 	case "file":
 		name := filepath.Join(os.TempDir(), "goql-test.txt")
 		return &quicklook.FilePreview{Path: name}, os.WriteFile(name, []byte("a file"), 0o600)
+	case "kept":
+		name := filepath.Join(os.TempDir(), "kept.png")
+		f, err := os.Create(name)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		return &quicklook.FilePreview{Path: name}, png.Encode(f, quadrants())
 	case "files":
 		// The files of earlier image previews.
 		files, err := filepath.Glob(filepath.Join(os.TempDir(), "*", "*.tiff"))

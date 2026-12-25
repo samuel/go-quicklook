@@ -141,8 +141,10 @@ int main(int argc, char *argv[]) {
             dump(view, 0);
         } else {
             if (argc == 4) {
-                runFor(atof(argv[3]));
-                [window setContentSize:NSMakeSize(800, 600)];
+                runFor(fabs(atof(argv[3])));
+                if (atof(argv[3]) > 0) {
+                    [window setContentSize:NSMakeSize(800, 600)];
+                }
                 runFor(0.5);
             }
             if ([result isEqualToString:@"remote"] && CGPreflightScreenCaptureAccess()) {
