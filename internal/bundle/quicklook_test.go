@@ -139,7 +139,7 @@ func TestQuickLook(t *testing.T) {
 			if open {
 				args = append(args, "2")
 			}
-			got, err := output(t.Context(), previewer, args...)
+			got, err := show(t, previewer, args...)
 			t.Logf("took %v", time.Since(start).Round(time.Millisecond))
 			// The process of the last preview can take a moment to end.
 			for i := 0; i < 10 && tc.action == "files" && strings.TrimSpace(got) != tc.want; i++ {
@@ -156,10 +156,22 @@ func TestQuickLook(t *testing.T) {
 		})
 	}
 	t.Run("window size", func(t *testing.T) {
-		if _, err := output(t.Context(), panel, newFile(t, "image"), "512"); err != nil {
+		if _, err := show(t, panel, newFile(t, "image"), "512"); err != nil {
 			t.Error(err)
 		}
 	})
+}
+
+// show runs a tool that shows a preview. On macOS 26, Quick Look sometimes never finishes loading, even for files that
+// don't use an extension, so it tries again once after that.
+func show(t *testing.T, tool string, args ...string) (string, error) {
+	t.Helper()
+	got, err := output(t.Context(), tool, args...)
+	if err != nil && strings.Contains(err.Error(), "QLLoadingView") {
+		t.Logf("trying again: %v", err)
+		got, err = output(t.Context(), tool, args...)
+	}
+	return got, err
 }
 
 // compileTool compiles testdata/NAME.m and returns the path of the program.

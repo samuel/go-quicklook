@@ -18,6 +18,19 @@
 }
 @end
 
+// isLoading returns whether Quick Look shows its loading indicator.
+static BOOL isLoading(NSView *view) {
+    if ([view.className isEqualToString:@"QLLoadingView"]) {
+        return YES;
+    }
+    for (NSView *subview in view.subviews) {
+        if (isLoading(subview)) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 int main(int argc, char *argv[]) {
     @autoreleasepool {
         if (argc != 3) {
@@ -50,7 +63,8 @@ int main(int argc, char *argv[]) {
             same = got >= width && got <= width + 40 ? same + 1 : 0;
         }
         if (same < 10) {
-            fprintf(stderr, "the window is %s\n", NSStringFromSize(panel.frame.size).UTF8String);
+            fprintf(stderr, "the window is %s%s\n", NSStringFromSize(panel.frame.size).UTF8String,
+                    isLoading(panel.contentView) ? " with a QLLoadingView" : "");
             return 1;
         }
     }
