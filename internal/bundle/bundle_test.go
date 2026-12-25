@@ -72,7 +72,7 @@ func TestManifestValidation(t *testing.T) {
 		{`"name": "A"`, `"name": "../A"`, "name"},
 		{`com.example.a"`, `example"`, "bundleID"},
 		{`"1.0"`, `"v1"`, "version"},
-		{`"version"`, `"minimumOS": "12.0", "version"`, "too old"},
+		{`"version"`, `"minimumOS": "14.0", "version"`, "too old"},
 		{`"version"`, `"extra": 1, "version"`, "unknown field"},
 		{`"com.example.t"`, `"dyn.abc"`, "dynamic"},
 		{`"com.example.t"`, `"public.data"`, "too general"},
@@ -377,7 +377,7 @@ func TestBuild(t *testing.T) {
 		t.Error("built a thumbnail extension without any types")
 	}
 	binary := filepath.Join(preview, "Contents", "MacOS", b.Manifest.Name)
-	if got := commandOutput(t, "otool", "-l", binary); !strings.Contains(got, "minos 13.0") {
+	if got := commandOutput(t, "otool", "-l", binary); !strings.Contains(got, "minos 15.0") {
 		t.Error("the binary doesn't use the minimum OS")
 	}
 

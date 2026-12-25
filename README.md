@@ -29,8 +29,7 @@ func main() {
 See the [package documentation](https://pkg.go.dev/samuelks.com/quicklook) for details.
 
 Handlers run on any platform with `Render` and `RenderThumbnail`, which is useful for tests. The
-extensions require macOS 13 or later and cgo. They're tested on macOS 15 and later, on Apple silicon
-and Intel.
+extensions require macOS 15 or later and cgo. They're tested on Apple silicon and Intel.
 
 Limits on file size, image size, time, and concurrency apply to every handler. Change them with
 `SetLimits`.
@@ -101,7 +100,7 @@ To publish an app, push its module and tag a version. The `go.mod` file can't ha
   "name": "MyApp",
   "bundleID": "com.example.MyApp",
   "version": "1.0.0",
-  "minimumOS": "13.0",
+  "minimumOS": "15.0",
   "types": [
     {
       "id": "com.example.pcx",
@@ -126,7 +125,7 @@ To publish an app, push its module and tag a version. The `go.mod` file can't ha
 If both `preview` and `thumbnail` are false then the type is only declared. That's enough for macOS to
 preview text formats that conform to a type such as `public.source-code`.
 
-Optional fields are `mimeTypes` and `referenceURL` for a type, and `minimumOS` (13.0 by default) and
+Optional fields are `mimeTypes` and `referenceURL` for a type, and `minimumOS` (15.0 by default) and
 `copyright` for the app.
 
 ## Logs

@@ -2,7 +2,7 @@
   "name": "GPXLook",
   "bundleID": "com.descolada.GPXLook",
   "version": "1.0.0",
-  "minimumOS": "13.0",
+  "minimumOS": "15.0",
   "types": [
     {
       "id": "com.topografix.gpx",

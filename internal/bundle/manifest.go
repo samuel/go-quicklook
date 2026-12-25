@@ -17,7 +17,7 @@ import (
 // ManifestName is the name of the manifest file in a project's directory.
 const ManifestName = "quicklook.json"
 
-const defaultMinimumOS = "13.0"
+const defaultMinimumOS = "15.0"
 
 // Manifest describes an app and its extensions.
 type Manifest struct {
@@ -107,8 +107,8 @@ func (m *Manifest) Validate() error {
 	}
 	if !versionRE.MatchString(m.MinimumOS) {
 		fail("minimumOS %q must look like %s", m.MinimumOS, defaultMinimumOS)
-	} else if major, _ := strconv.Atoi(strings.Split(m.MinimumOS, ".")[0]); major < 13 {
-		fail("minimumOS %s is too old: Go requires macOS 13", m.MinimumOS)
+	} else if major, _ := strconv.Atoi(strings.Split(m.MinimumOS, ".")[0]); major < 15 {
+		fail("minimumOS %s is too old: goql requires macOS 15 or later", m.MinimumOS)
 	}
 	if len(m.extensions()) == 0 {
 		fail("types must have at least one type with preview or thumbnail set to true")

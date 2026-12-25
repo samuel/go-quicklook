@@ -2,7 +2,7 @@
   "name": "Goql Example",
   "bundleID": "com.example.goql",
   "version": "1.2.3",
-  "minimumOS": "13.0",
+  "minimumOS": "15.0",
   "copyright": "A & B",
   "types": [
     {
