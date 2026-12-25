@@ -153,6 +153,9 @@ support the same type. If it finds no problems:
 Extensions run in a sandbox. They can read the file being previewed and write to `os.TempDir`, but
 can't open other files or use the network. The app that contains them is sandboxed as well.
 
+To show an `ImagePreview`, the library writes a TIFF file of up to about 100 MB in `os.TempDir`. It's
+removed after 10 seconds, or by a later preview if the extension stops before that.
+
 ## Examples
 
 - [`examples/gpxlook`](examples/gpxlook) shows GPS tracks as an HTML page with a drawing and

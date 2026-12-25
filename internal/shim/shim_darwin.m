@@ -37,6 +37,15 @@ char *gqlTempDir(void) {
     }
 }
 
+gql_bytes gqlSRGBProfile(void) {
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    NSData *profile = CFBridgingRelease(CGColorSpaceCopyICCData(space));
+    CGColorSpaceRelease(space);
+    void *data = malloc(profile.length);
+    memcpy(data, profile.bytes, profile.length);
+    return (gql_bytes){data, profile.length};
+}
+
 int gqlShowApp(void) {
     @autoreleasepool {
         NSBundle *bundle = NSBundle.mainBundle;
@@ -181,20 +190,7 @@ static QLPreviewReply *makePreview(gql_reply r) {
     free(r.attachments);
 
     QLPreviewReply *reply = nil;
-    if (r.image.pix.data != NULL) {
-        id image = makeImage(r.image, memory);
-        CGSize size = CGSizeMake(r.image.width, r.image.height);
-        if (image != nil) {
-            reply = [[QLPreviewReply alloc]
-                initWithContextSize:size
-                           isBitmap:YES
-                       drawingBlock:^BOOL(CGContextRef ctx, QLPreviewReply *reply, NSError **error) {
-                           CGContextDrawImage(ctx, CGRectMake(0, 0, size.width, size.height),
-                                              (__bridge CGImageRef)image);
-                           return YES;
-                       }];
-        }
-    } else if (path != nil) {
+    if (path != nil) {
         reply = [[QLPreviewReply alloc] initWithFileURL:[NSURL fileURLWithPath:path]];
     } else {
         UTType *type = [UTType typeWithIdentifier:contentType];

@@ -7,11 +7,9 @@ type Provider interface {
 	Thumbnail(contentType, path string, maxWidth, maxHeight int) (*Image, error)
 }
 
-// Reply is a preview. Exactly one of Image, Data, and Path is used: Image if it's not nil, then Path
-// if it's not empty, and otherwise Data.
+// Reply is a preview. Data is only used if Path is empty.
 type Reply struct {
 	Title string
-	Image *Image
 	Path  string
 
 	ContentType   string

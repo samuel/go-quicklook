@@ -83,6 +83,13 @@ func preview(action string) (quicklook.Preview, error) {
 	case "file":
 		name := filepath.Join(os.TempDir(), "goql-test.txt")
 		return &quicklook.FilePreview{Path: name}, os.WriteFile(name, []byte("a file"), 0o600)
+	case "files":
+		// The files of earlier image previews.
+		files, err := filepath.Glob(filepath.Join(os.TempDir(), "*", "*.tiff"))
+		return &quicklook.DataPreview{
+			ContentType: quicklook.TypePlainText,
+			Data:        fmt.Appendf(nil, "has files: %t", len(files) > 0),
+		}, err
 	case "invalid":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePDF, Data: []byte("not a PDF")}, nil
 	case "panic":
