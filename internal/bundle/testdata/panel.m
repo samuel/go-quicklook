@@ -1,6 +1,6 @@
-// Opens a file in Quick Look's panel, as Finder does, and prints the width and height of the window that Quick
-// Look chooses for it.
-// Usage: panel FILE
+// Opens a file in Quick Look's panel, as Finder does, and waits until the window fits an image that's WIDTH
+// points wide. It fails if that doesn't happen.
+// Usage: panel FILE WIDTH
 
 #import <AppKit/AppKit.h>
 #import <Quartz/Quartz.h>
@@ -20,7 +20,7 @@
 
 int main(int argc, char *argv[]) {
     @autoreleasepool {
-        if (argc != 2) {
+        if (argc != 3) {
             return 2;
         }
         [NSApplication sharedApplication];
@@ -33,23 +33,25 @@ int main(int argc, char *argv[]) {
         [panel reloadData];
         [panel orderFrontRegardless];
 
-        // The panel opens with a default size and changes it when the preview is ready.
-        NSSize size = NSZeroSize;
-        NSDate *start = [NSDate date], *changed = start;
-        while (-start.timeIntervalSinceNow < 30 &&
-               (-start.timeIntervalSinceNow < 5 || -changed.timeIntervalSinceNow < 3)) {
-            NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny
-                                                untilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]
-                                                   inMode:NSDefaultRunLoopMode
-                                                  dequeue:YES];
-            if (event != nil) {
+        // The panel opens with a default size and changes it when the preview is ready. It's slightly wider than
+        // the image.
+        CGFloat width = atof(argv[2]);
+        int same = 0;
+        for (int i = 0; i < 200 && same < 10; i++) {
+            NSDate *next = [NSDate dateWithTimeIntervalSinceNow:0.1];
+            NSEvent *event;
+            while ((event = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                               untilDate:next
+                                                  inMode:NSDefaultRunLoopMode
+                                                 dequeue:YES]) != nil) {
                 [NSApp sendEvent:event];
             }
-            if (!NSEqualSizes(panel.frame.size, size)) {
-                size = panel.frame.size;
-                changed = [NSDate date];
-            }
+            CGFloat got = panel.frame.size.width;
+            same = got >= width && got <= width + 40 ? same + 1 : 0;
         }
-        printf("%.0fx%.0f\n", size.width, size.height);
+        if (same < 10) {
+            fprintf(stderr, "the window is %s\n", NSStringFromSize(panel.frame.size).UTF8String);
+            return 1;
+        }
     }
 }
