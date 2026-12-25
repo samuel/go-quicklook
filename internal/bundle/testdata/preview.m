@@ -122,6 +122,7 @@ int main(int argc, char *argv[]) {
         QLPreviewView *view = [[QLPreviewView alloc] initWithFrame:frame style:QLPreviewViewStyleNormal];
         window.contentView = view;
         [window orderFrontRegardless];
+        NSDate *start = NSDate.date;
         view.previewItem = [NSURL fileURLWithPath:@(argv[1])];
 
         // The icon is only the result if nothing replaces it.
@@ -140,6 +141,25 @@ int main(int argc, char *argv[]) {
             dump(view, 0);
         } else {
             if ([result isEqualToString:@"remote"] && CGPreflightScreenCaptureAccess()) {
+                NSMutableString *trace = [NSMutableString string];
+                NSString *before;
+                while (-start.timeIntervalSinceNow < (strstr(argv[1], "photo") || strstr(argv[1], "tall") ? 9 : 5)) {
+                    NSBitmapImageRep *r = capture(window);
+                    NSMutableString *now = [NSMutableString string];
+                    NSInteger w = r.pixelsWide, h = r.pixelsHigh;
+                    NSInteger at[4][2] = {{w / 4, h / 3}, {w * 3 / 4, h / 3}, {w / 4, h * 7 / 12}, {w / 2 - 1, h / 3}};
+                    for (int k = 0; k < 4; k++) {
+                        NSUInteger p[5] = {0};
+                        [r getPixel:p atX:at[k][0] y:at[k][1]];
+                        [now appendFormat:@" (%lu %lu %lu)", p[1], p[2], p[3]];
+                    }
+                    if (![now isEqualToString:before]) {
+                        [trace appendFormat:@"%.2f%@ | ", -start.timeIntervalSinceNow, now];
+                    }
+                    before = now;
+                    runFor(0.05);
+                }
+                [trace writeToFile:[@(argv[2]) stringByAppendingString:@".txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
                 NSData *png = waitForPicture(window);
                 if (![png writeToFile:@(argv[2]) atomically:YES]) {
                     fprintf(stderr, "can't capture the window\n");

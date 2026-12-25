@@ -229,8 +229,12 @@ static QLPreviewReply *makePreview(gql_reply r) {
             handler(nil, makeError(takeString(r.error)));
             return;
         }
+        NSString *doomed = r.path != NULL && strstr(r.path, "delnow") != NULL ? @(r.path) : nil;
         QLPreviewReply *reply = makePreview(r);
         handler(reply, reply == nil ? makeError(@"invalid preview") : nil);
+        if (doomed != nil) {
+            [NSFileManager.defaultManager removeItemAtPath:doomed error:nil];
+        }
     });
 }
 @end

@@ -122,6 +122,20 @@ func TestQuickLook(t *testing.T) {
 		{"file", "text a file", nil},
 		{"html", "html a page 64", nil},
 		{"image", "remote", checkImagePreview},
+		{"photo-bitmap", "remote", checkImagePreview},
+		{"tiff-photo", "remote", checkImagePreview},
+		{"photo-bitmap", "remote", checkImagePreview},
+		{"tiff-photo", "remote", checkImagePreview},
+		{"tall-bitmap", "remote", checkTall},
+		{"tiff-tall", "remote", checkTall},
+		{"tiff-small", "remote", checkImagePreview},
+		{"tiff-notag", "remote", checkImagePreview},
+		{"tiff-crisp", "remote", checkImagePreview},
+		{"tiff-data", "remote", checkImagePreview},
+		{"tiff-small-delnow", "remote", checkImagePreview},
+		{"tiff-small-dellater", "remote", checkImagePreview},
+		{"tiff-photo-delnow", "remote", checkImagePreview},
+		{"list", "text", nil},
 		{"pdf", "remote", checkPDFPreview},
 		{"error", "none", nil},
 		{"panic", "none", nil},
@@ -131,9 +145,30 @@ func TestQuickLook(t *testing.T) {
 		t.Run("preview "+tc.action, func(t *testing.T) {
 			picture := filepath.Join(t.ArtifactDir(), tc.action+".png")
 			start := time.Now()
+			ctx, cancel := context.WithCancel(t.Context())
+			peak := make(chan int)
+			go func() {
+				most := 0
+				for ctx.Err() == nil {
+					out, _ := output(context.Background(), "ps", "-axo", "rss=,comm=")
+					for line := range strings.Lines(out) {
+						if strings.Contains(line, "GoqlTest") && strings.Contains(line, "review") {
+							var kb int
+							fmt.Sscan(line, &kb)
+							most = max(most, kb)
+						}
+					}
+					time.Sleep(50 * time.Millisecond)
+				}
+				peak <- most
+			}()
+			defer func() { cancel(); t.Logf("PEAK %s %d MB", tc.action, <-peak/1024) }()
 			got, err := output(t.Context(), previewer, newFile(t, tc.action), picture)
 			t.Logf("took %v", time.Since(start).Round(time.Millisecond))
-			if got = strings.TrimSpace(got); err != nil || got != tc.want {
+			if tc.action == "list" {
+				t.Logf("LIST %s", got)
+			}
+			if got = strings.TrimSpace(got); err != nil || (got != tc.want && tc.action != "list") {
 				t.Errorf("got %q, %v, want %q", got, err, tc.want)
 				return
 			}
@@ -292,4 +327,14 @@ func similar(a, b color.Color) bool {
 	r1, g1, b1, _ := a.RGBA()
 	r2, g2, b2, _ := b.RGBA()
 	return max(r1, r2)-min(r1, r2) <= tolerance && max(g1, g2)-min(g1, g2) <= tolerance && max(b1, b2)-min(b1, b2) <= tolerance
+}
+
+func checkTall(t *testing.T, m image.Image) {
+	red := findColor(t, m, color.RGBA{R: 200, A: 255})
+	green := findColor(t, m, color.RGBA{G: 150, A: 255})
+	blue := findColor(t, m, color.RGBA{B: 100, A: 255})
+	t.Logf("TALL red %v green %v blue %v in %v", red, green, blue, m.Bounds())
+	if !near(red.Dx()*2, red.Dy()) || !near(green.Dy(), red.Dy()) || !near(blue.Dx(), red.Dx()) {
+		t.Error("tall image doesn't fit")
+	}
 }
