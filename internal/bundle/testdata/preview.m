@@ -122,6 +122,7 @@ int main(int argc, char *argv[]) {
         QLPreviewView *view = [[QLPreviewView alloc] initWithFrame:frame style:QLPreviewViewStyleNormal];
         window.contentView = view;
         [window orderFrontRegardless];
+        NSDate *start = NSDate.date;
         view.previewItem = [NSURL fileURLWithPath:@(argv[1])];
 
         // The icon is only the result if nothing replaces it.
@@ -142,8 +143,7 @@ int main(int argc, char *argv[]) {
             if ([result isEqualToString:@"remote"] && CGPreflightScreenCaptureAccess()) {
                 NSMutableString *trace = [NSMutableString string];
                 NSString *before;
-                NSDate *start = NSDate.date;
-                while (-start.timeIntervalSinceNow < 6) {
+                while (-start.timeIntervalSinceNow < 9) {
                     NSBitmapImageRep *r = capture(window);
                     NSMutableString *now = [NSMutableString string];
                     NSInteger w = r.pixelsWide, h = r.pixelsHigh;

@@ -122,7 +122,14 @@ func TestQuickLook(t *testing.T) {
 		{"file", "text a file", nil},
 		{"html", "html a page 64", nil},
 		{"image", "remote", checkImagePreview},
+		{"photo-bitmap", "remote", checkImagePreview},
+		{"vector-photo", "remote", checkImagePreview},
+		{"photo-file", "remote", checkImagePreview},
+		{"photo-bitmap", "remote", checkImagePreview},
+		{"vector-photo", "remote", checkImagePreview},
+		{"photo-file", "remote", checkImagePreview},
 		{"vector", "remote", checkImagePreview},
+		{"crisp", "remote", checkImagePreview},
 		{"vector-none", "remote", checkImagePreview},
 		{"vector-large", "remote", checkImagePreview},
 		{"filepng", "remote", checkImagePreview},
@@ -136,6 +143,24 @@ func TestQuickLook(t *testing.T) {
 		t.Run("preview "+tc.action, func(t *testing.T) {
 			picture := filepath.Join(t.ArtifactDir(), tc.action+".png")
 			start := time.Now()
+			ctx, cancel := context.WithCancel(t.Context())
+			peak := make(chan int)
+			go func() {
+				most := 0
+				for ctx.Err() == nil {
+					out, _ := output(context.Background(), "ps", "-axo", "rss=,comm=")
+					for line := range strings.Lines(out) {
+						if strings.Contains(line, "GoqlTest") && strings.Contains(line, "review") {
+							var kb int
+							fmt.Sscan(line, &kb)
+							most = max(most, kb)
+						}
+					}
+					time.Sleep(50 * time.Millisecond)
+				}
+				peak <- most
+			}()
+			defer func() { cancel(); t.Logf("PEAK %s %d MB", tc.action, <-peak/1024) }()
 			got, err := output(t.Context(), previewer, newFile(t, tc.action), picture)
 			t.Logf("took %v", time.Since(start).Round(time.Millisecond))
 			if got = strings.TrimSpace(got); err != nil || got != tc.want {

@@ -72,6 +72,19 @@ func preview(action string) (quicklook.Preview, error) {
 	switch action {
 	case "image":
 		return &quicklook.ImagePreview{Image: quadrants()}, nil
+	case "photo-bitmap", "vector-photo":
+		return &quicklook.ImagePreview{Title: action, Image: photo()}, nil
+	case "photo-file":
+		name := filepath.Join(os.TempDir(), action+".png")
+		f, err := os.Create(name)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		return &quicklook.FilePreview{Path: name}, (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(f, photo())
+	case "crisp":
+		// Shown at the same size as "vector", with 8 times the pixels.
+		return &quicklook.ImagePreview{Title: "vector-crisp", Image: enlarge(quadrants())}, nil
 	case "vector", "vector-none":
 		return &quicklook.ImagePreview{Title: action, Image: quadrants()}, nil
 	case "vector-large":
@@ -173,6 +186,27 @@ func enlarge(m image.Image) image.Image {
 	for y := range out.Rect.Dy() {
 		for x := range out.Rect.Dx() {
 			out.Set(x, y, m.At(b.Min.X+x/8, b.Min.Y+y/8))
+		}
+	}
+	return out
+}
+
+// photo is 6400 by 3200 pixels, with noise so that it compresses like a photo.
+func photo() image.Image {
+	q := quadrants()
+	b := q.Bounds()
+	out := image.NewNRGBA(image.Rect(0, 0, b.Dx()*100, b.Dy()*100))
+	n := uint32(1)
+	for y := range out.Rect.Dy() {
+		for x := range out.Rect.Dx() {
+			c := q.At(b.Min.X+x/100, b.Min.Y+y/100).(color.NRGBA)
+			n = n*1664525 + 1013904223
+			if c.A != 0 {
+				c.R += uint8(n >> 24 & 7)
+				c.G += uint8(n >> 27 & 7)
+				c.B += uint8(n >> 20 & 7)
+			}
+			out.SetNRGBA(x, y, c)
 		}
 	}
 	return out

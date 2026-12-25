@@ -184,6 +184,9 @@ static QLPreviewReply *makePreview(gql_reply r) {
     if (r.image.pix.data != NULL) {
         id image = makeImage(r.image, memory);
         CGSize size = CGSizeMake(r.image.width, r.image.height);
+        if ([title isEqualToString:@"vector-crisp"]) {
+            size = CGSizeMake(size.width / 8, size.height / 8);
+        }
         if (image != nil) {
             reply = [[QLPreviewReply alloc]
                 initWithContextSize:size
