@@ -70,6 +70,8 @@ func preview(action string) (quicklook.Preview, error) {
 	case "image":
 		// Larger than the minimum size of Quick Look's window. It would blur a small image.
 		return &quicklook.ImagePreview{Image: quadrants(8)}, nil
+	case "drawn":
+		return &quicklook.ImagePreview{Title: "drawn", Image: quadrants(8)}, nil
 	case "text":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePlainText, Data: []byte("plain \u00fcnicode")}, nil
 	case "html":

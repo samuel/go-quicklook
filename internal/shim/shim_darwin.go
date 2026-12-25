@@ -137,6 +137,11 @@ func gqlPreview(contentType, path *C.char) C.gql_reply {
 			return C.gql_reply{}, errors.New("no preview")
 		}
 		var out C.gql_reply
+		if r.Image != nil {
+			if out.image, err = p.image(r.Image); err != nil {
+				return C.gql_reply{}, err
+			}
+		}
 		out.data = p.bytes(r.Data)
 		attachments := make([]C.gql_attachment, len(r.Attachments))
 		for i, a := range r.Attachments {
