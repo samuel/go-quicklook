@@ -231,6 +231,9 @@ time that the extension starts, it removes the ones that are left.
   dependencies. To install it, run `goql install -C examples/gpxlook` from the root of the repository.
 - [RetroLook](https://github.com/samuel/retrolook) is a published app for old graphics formats: PCX,
   PaintShop Pro, MacPaint, and ANSI art. To install it, run `goql install samuelks.com/retrolook`.
+- [SourceLook](https://github.com/samuel/sourcelook) is a published app that shows source code as HTML with
+  syntax highlighting, and has settings for the text. To install it, run
+  `goql install samuelks.com/sourcelook`.
 
 ## License
 

@@ -1,7 +1,7 @@
 name: Published
 
-# Installs the released goql and RetroLook on a Mac that has never had them. That can break without a change here, such
-# as after a RetroLook release or a macOS update.
+# Installs the released goql, RetroLook, and SourceLook on a Mac that has never had them. That can break without a change
+# here, such as after a release of an app or a macOS update.
 on:
   release:
     types: [published]
@@ -34,11 +34,15 @@ jobs:
         with:
           repository: samuel/retrolook
           path: retrolook
+      - uses: actions/checkout@v7
+        with:
+          repository: samuel/sourcelook
+          path: sourcelook
       - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: false
-      - name: Check that there are no thumbnails without RetroLook
+      - name: Check that macOS doesn't support the files without the apps
         run: |
           xcrun --show-sdk-path
           clang -fobjc-arc -framework AppKit -framework QuickLookThumbnailing \
@@ -48,20 +52,40 @@ jobs:
             echo "PCX files already have thumbnails"
             exit 1
           fi
+          clang -fobjc-arc -framework AppKit -framework Quartz -framework WebKit \
+            -o "$RUNNER_TEMP/preview" internal/bundle/testdata/preview.m
+          cp sourcelook/testdata/sample.go "$RUNNER_TEMP/before.go"
+          got=$("$RUNNER_TEMP/preview" "$RUNNER_TEMP/before.go" "$RUNNER_TEMP/before.png")
+          if [ "$got" != none ]; then
+            echo "Go files already have a preview: $got"
+            exit 1
+          fi
       - run: go install "samuelks.com/quicklook/cmd/goql@$VERSION"
       - run: goql install -y samuelks.com/retrolook
+      - run: goql install -y samuelks.com/sourcelook
       - run: goql list
       - run: goql doctor -C retrolook retrolook/testdata/image.pcx
-      - name: Get a thumbnail
+      - run: goql doctor -C sourcelook sourcelook/testdata/sample.go
+      - name: Get a thumbnail from RetroLook
         run: |
           cp retrolook/testdata/image.pcx "$RUNNER_TEMP/after.pcx"
           "$RUNNER_TEMP/thumbnail" "$RUNNER_TEMP/after.pcx" 64 "$RUNNER_TEMP/after.rgba"
+      - name: Get a preview from SourceLook
+        run: |
+          cp sourcelook/testdata/sample.go "$RUNNER_TEMP/after.go"
+          preview() { "$RUNNER_TEMP/preview" "$RUNNER_TEMP/after.go" "$RUNNER_TEMP/after.png"; }
+          # On macOS 26, Quick Look sometimes never finishes loading.
+          got=$(preview || preview)
+          echo "$got"
+          [[ "$got" == "html "*"package main"* ]]
       - name: Change a setting
         run: |
           goql settings RetroLook enlarge 4x
           test "$(goql settings RetroLook enlarge)" = 4x
       - name: Uninstall
         run: |
-          goql uninstall RetroLook
-          test ! -e ~/Applications/RetroLook.app
-          test ! -e ~/Library/"Application Support"/goql/com.descolada.RetroLook
+          for app in RetroLook SourceLook; do
+            goql uninstall $app
+            test ! -e ~/Applications/$app.app
+            test ! -e ~/Library/"Application Support"/goql/com.descolada.$app
+          done
