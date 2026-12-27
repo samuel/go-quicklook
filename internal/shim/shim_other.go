@@ -17,7 +17,7 @@ func Run(Provider) int { panic("shim: not supported on this platform") }
 func AppID() string { return "" }
 
 // ShowApp is only supported on macOS with cgo.
-func ShowApp([]AppSetting, func(name, value string) error) {
+func ShowApp(func() []AppSetting, func(name, value string) error) {
 	panic("shim: not supported on this platform")
 }
 

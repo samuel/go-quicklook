@@ -91,19 +91,29 @@ func AppID() string {
 	return C.GoString(id)
 }
 
-var changeSetting func(name, value string) error
+var (
+	appSettings   func() []AppSetting
+	changeSetting func(name, value string) error
+)
 
-// ShowApp shows a window that describes the extensions in the app and returns when it's closed. It calls change
-// when the user changes a setting. It must be called from the main goroutine.
-func ShowApp(list []AppSetting, change func(name, value string) error) {
-	b, err := json.Marshal(list)
+// ShowApp shows a window that describes the extensions in the app and returns when it's closed. It calls list when
+// the window opens and when the user returns to it, since the values can change in the meantime. The result has to have
+// the same settings each time. It calls change when the user changes a setting. ShowApp must be called from the main
+// goroutine.
+func ShowApp(list func() []AppSetting, change func(name, value string) error) {
+	appSettings, changeSetting = list, change
+	C.gqlShowApp()
+}
+
+// gqlSettings returns a JSON array of AppSetting.
+//
+//export gqlSettings
+func gqlSettings() *C.char {
+	b, err := json.Marshal(appSettings())
 	if err != nil {
 		panic(err) // the type always has a JSON encoding
 	}
-	changeSetting = change
-	settings := C.CString(string(b))
-	defer C.free(unsafe.Pointer(settings))
-	C.gqlShowApp(settings)
+	return C.CString(string(b))
 }
 
 //export gqlChangeSetting

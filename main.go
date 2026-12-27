@@ -96,12 +96,15 @@ func showApp(r *registry, id string) {
 	if dirErr == nil {
 		r.loadSettings = func() (map[string]string, error) { return settings.Load(dir) }
 	}
-	values := r.settingValues(context.Background())
-	var list []shim.AppSetting
-	for _, s := range r.settings {
-		list = append(list, shim.AppSetting{
-			Name: s.Name, Description: s.Description, Value: values[s.Name], Values: s.Values, Switch: s.Switch,
-		})
+	list := func() []shim.AppSetting {
+		values := r.settingValues(context.Background())
+		list := make([]shim.AppSetting, len(r.settings))
+		for i, s := range r.settings {
+			list[i] = shim.AppSetting{
+				Name: s.Name, Description: s.Description, Value: values[s.Name], Values: s.Values, Switch: s.Switch,
+			}
+		}
+		return list
 	}
 	shim.ShowApp(list, func(name, value string) error {
 		if dirErr != nil {

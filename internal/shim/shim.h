@@ -40,8 +40,8 @@ typedef struct {
 char *gqlExtensionInfo(void);
 // gqlAppID returns the bundle identifier of the app, or an empty string if the process isn't an app.
 char *gqlAppID(void);
-// gqlShowApp shows a window that describes the extensions in the app. The settings are a JSON array of AppSetting.
-void gqlShowApp(const char *settings);
+// gqlShowApp shows a window that describes the extensions in the app. It calls gqlSettings and gqlChangeSetting.
+void gqlShowApp(void);
 char *gqlTempDir(void);
 // gqlSRGBProfile returns an ICC profile. The data is allocated with malloc.
 gql_bytes gqlSRGBProfile(void);

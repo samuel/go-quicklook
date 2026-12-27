@@ -75,10 +75,31 @@ static NSString *title(NSString *value) {
 
 // GQLSettings has the controls for the app's settings. Each one is a dictionary with the fields of AppSetting.
 @interface GQLSettings : NSObject
-@property NSArray<NSDictionary *> *settings;
+@property NSArray<NSMutableDictionary *> *settings;
+@property NSMutableArray<NSButton *> *buttons; // one for each setting
 @end
 
 @implementation GQLSettings
+- (instancetype)init {
+    if ((self = [super init])) {
+        _buttons = [NSMutableArray array];
+        [self load];
+        // goql can change the settings while the user is in another app.
+        [NSNotificationCenter.defaultCenter addObserver:self
+                                               selector:@selector(load)
+                                                   name:NSApplicationDidBecomeActiveNotification
+                                                 object:nil];
+    }
+    return self;
+}
+// load reads the current values and shows them in the controls.
+- (void)load {
+    NSData *json = [takeString(gqlSettings()) dataUsingEncoding:NSUTF8StringEncoding];
+    self.settings = [NSJSONSerialization JSONObjectWithData:json options:NSJSONReadingMutableContainers error:NULL];
+    for (NSButton *button in self.buttons) {
+        [self show:self.settings[button.tag] in:button];
+    }
+}
 - (NSView *)view {
     NSGridView *grid = [NSGridView gridViewWithNumberOfColumns:2 rows:0];
     grid.rowAlignment = NSGridRowAlignmentFirstBaseline;
@@ -100,6 +121,7 @@ static NSString *title(NSString *value) {
             label = [NSTextField labelWithString:[setting[@"description"] stringByAppendingString:@":"]];
         }
         button.tag = i;
+        [self.buttons addObject:button];
         [self show:setting in:button];
         [grid addRowWithViews:@[ label, button ]];
     }];
@@ -126,7 +148,7 @@ static NSString *title(NSString *value) {
     }
 }
 - (void)change:(NSButton *)button {
-    NSMutableDictionary *setting = (NSMutableDictionary *)self.settings[button.tag];
+    NSMutableDictionary *setting = self.settings[button.tag];
     NSString *value = [button isKindOfClass:NSPopUpButton.class]
                           ? ((NSPopUpButton *)button).selectedItem.representedObject
                           : (button.state == NSControlStateValueOn ? @"on" : @"off");
@@ -143,7 +165,7 @@ static NSString *title(NSString *value) {
 }
 @end
 
-void gqlShowApp(const char *settings) {
+void gqlShowApp(void) {
     @autoreleasepool {
         NSBundle *bundle = NSBundle.mainBundle;
         NSMutableOrderedSet<NSString *> *types = [NSMutableOrderedSet orderedSet];
@@ -167,9 +189,6 @@ void gqlShowApp(const char *settings) {
                              [types.array componentsJoinedByString:@"\n"]];
         // The controls don't keep a reference to it.
         NS_VALID_UNTIL_END_OF_SCOPE GQLSettings *controls = [GQLSettings new];
-        controls.settings = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:settings length:strlen(settings)]
-                                                            options:NSJSONReadingMutableContainers
-                                                              error:NULL];
         if (controls.settings.count != 0) {
             alert.accessoryView = [controls view];
         }

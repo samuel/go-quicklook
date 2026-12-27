@@ -1,5 +1,7 @@
 #import <AppKit/AppKit.h>
 
+#import "_cgo_export.h"
+
 // addControls adds the buttons in the grid with the settings.
 static void addControls(NSView *view, NSMutableArray<NSButton *> *controls) {
     for (NSView *subview in view.subviews) {
@@ -38,6 +40,19 @@ void chooseSetting(const char *value) {
         }
         if (changed != 2) {
             printf("changed %d of %d controls instead of 2\n", changed, (int)controls.count);
+            exit(1);
+        }
+
+        changeFile("palette", "gray");
+        [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidBecomeActiveNotification object:NSApp];
+        NSMutableArray<NSString *> *shown = [NSMutableArray array];
+        for (NSButton *control in controls) {
+            [shown addObject:[control isKindOfClass:NSPopUpButton.class] ? ((NSPopUpButton *)control).titleOfSelectedItem
+                                                                         : @(control.state).stringValue];
+        }
+        NSString *got = [shown componentsJoinedByString:@" "];
+        if (![got isEqualToString:@"Gray 1 Off Black"]) {
+            printf("after changing the file, the window shows: %s\n", got.UTF8String);
             exit(1);
         }
 

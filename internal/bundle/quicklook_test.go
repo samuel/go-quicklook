@@ -208,7 +208,8 @@ func TestQuickLook(t *testing.T) {
 		}
 		checkText("text palette Amiga, grid false")
 
-		// Choose a value in the app's window. The app prints a picture of the window.
+		// Choose a value in the app's window. The app also changes the palette in the file with the settings, and prints a
+		// picture of the window.
 		out := filepath.Join(t.TempDir(), "out")
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		defer cancel()
@@ -229,7 +230,7 @@ func TestQuickLook(t *testing.T) {
 		if s, err := app.Setting(t.Context(), "enlarge"); err != nil || s.Value != "off" {
 			t.Errorf("after choosing in the window: got %+v, %v", s, err)
 		}
-		checkText("text palette Amiga, grid true")
+		checkText("text palette gray, grid true")
 	})
 }
 
