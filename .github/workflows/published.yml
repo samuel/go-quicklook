@@ -1,0 +1,67 @@
+name: Published
+
+# Installs the released goql and RetroLook on a Mac that has never had them. That can break without a change here, such
+# as after a RetroLook release or a macOS update.
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/published.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      # Use the command line tools instead of Xcode, since they're enough.
+      DEVELOPER_DIR: /Library/Developer/CommandLineTools
+      # The module proxy can take a while to return a new release as the latest version.
+      VERSION: ${{ github.event.release.tag_name || 'latest' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: samuel/retrolook
+          path: retrolook
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Check that there are no thumbnails without RetroLook
+        run: |
+          xcrun --show-sdk-path
+          clang -fobjc-arc -framework AppKit -framework QuickLookThumbnailing \
+            -o "$RUNNER_TEMP/thumbnail" internal/bundle/testdata/thumbnail.m
+          cp retrolook/testdata/image.pcx "$RUNNER_TEMP/before.pcx"
+          if "$RUNNER_TEMP/thumbnail" "$RUNNER_TEMP/before.pcx" 64 "$RUNNER_TEMP/before.rgba"; then
+            echo "PCX files already have thumbnails"
+            exit 1
+          fi
+      - run: go install "samuelks.com/quicklook/cmd/goql@$VERSION"
+      - run: goql install -y samuelks.com/retrolook
+      - run: goql list
+      - run: goql doctor -C retrolook retrolook/testdata/image.pcx
+      - name: Get a thumbnail
+        run: |
+          cp retrolook/testdata/image.pcx "$RUNNER_TEMP/after.pcx"
+          "$RUNNER_TEMP/thumbnail" "$RUNNER_TEMP/after.pcx" 64 "$RUNNER_TEMP/after.rgba"
+      - name: Change a setting
+        run: |
+          goql settings RetroLook enlarge 4x
+          test "$(goql settings RetroLook enlarge)" = 4x
+      - name: Uninstall
+        run: |
+          goql uninstall RetroLook
+          test ! -e ~/Applications/RetroLook.app
+          test ! -e ~/Library/"Application Support"/goql/com.descolada.RetroLook

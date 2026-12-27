@@ -83,6 +83,8 @@ Extensions have to be inside a signed app. The `goql` tool builds the app from a
 go install samuelks.com/quicklook/cmd/goql@latest
 ```
 
+If the shell can't find `goql`, add Go's directory for programs to your `PATH`, which is usually `~/go/bin`.
+
 To start a new project in the current directory, with a handler that shows `.foo` files as text:
 
 ```sh
