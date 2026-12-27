@@ -185,10 +185,16 @@ func TestQuickLook(t *testing.T) {
 
 		// Choose a value in the app's window. The app prints a picture of the window.
 		out := filepath.Join(t.TempDir(), "out")
-		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		defer cancel()
 		if _, err := output(ctx, "open", "-n", "-W", "--stdout", out, app.Path, "--args", "choose", "off"); err != nil {
-			t.Fatal(err)
+			// On macOS 26 with Intel in CI, the icon service often doesn't answer while AppKit creates the window.
+			stacks, _ := output(t.Context(), "sample", "GoqlTest", "1") //nolint:errcheck // then it's another failure
+			output(t.Context(), "pkill", "-x", "GoqlTest")              //nolint:errcheck // it might have ended
+			if strings.Contains(stacks, "[ISIconManager _init]") {
+				t.Skip("the app's window is waiting for the icon service of macOS")
+			}
+			t.Fatalf("%v\n%s", err, stacks)
 		}
 		if b, err := os.ReadFile(out); err != nil || !bytes.HasPrefix(b, []byte("\x89PNG")) {
 			t.Errorf("no picture of the window: %q, %v", b[:min(len(b), 200)], err)

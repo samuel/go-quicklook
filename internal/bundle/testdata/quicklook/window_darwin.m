@@ -14,9 +14,13 @@ static NSPopUpButton *findPopUp(NSView *view) {
 }
 
 void chooseSetting(const char *value) {
-    NSTimer *timer = [NSTimer timerWithTimeInterval:1
-                                            repeats:NO
+    NSTimer *timer = [NSTimer timerWithTimeInterval:0.5
+                                            repeats:YES
                                               block:^(NSTimer *t) {
+        if (!NSApp.modalWindow.visible) {
+            return;
+        }
+        [t invalidate];
         NSView *view = NSApp.modalWindow.contentView;
         NSPopUpButton *button = findPopUp(view);
         NSInteger item = [button indexOfItemWithRepresentedObject:@(value)];
@@ -40,6 +44,17 @@ void chooseSetting(const char *value) {
         fwrite(png.bytes, 1, png.length, stdout);
         fflush(stdout);
         [NSApp stopModal];
+        // The window only closes after an event when it's stopped from a timer.
+        [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                                            location:NSZeroPoint
+                                       modifierFlags:0
+                                           timestamp:0
+                                        windowNumber:0
+                                             context:nil
+                                             subtype:0
+                                               data1:0
+                                               data2:0]
+                 atStart:YES];
     }];
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
 }
