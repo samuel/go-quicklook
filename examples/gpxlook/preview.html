@@ -16,9 +16,9 @@ dd { margin: 0; }
 <h1>{{.Name}}</h1>
 {{if .HasTrack}}<img src="{{cid "track"}}" alt="Track">
 <dl>
-<dt>Distance</dt><dd>{{km .Stats.Distance}}</dd>
-{{if .Stats.HasElevation}}<dt>Ascent</dt><dd>{{meters .Stats.Ascent}}</dd>
-<dt>Elevation</dt><dd>{{meters .Stats.MinElevation}} to {{meters .Stats.MaxElevation}}</dd>
+<dt>Distance</dt><dd>{{distance .Stats.Distance .Imperial}}</dd>
+{{if .Stats.HasElevation}}<dt>Ascent</dt><dd>{{elevation .Stats.Ascent .Imperial}}</dd>
+<dt>Elevation</dt><dd>{{elevation .Stats.MinElevation .Imperial}} to {{elevation .Stats.MaxElevation .Imperial}}</dd>
 {{end}}{{if .Stats.Duration}}<dt>Duration</dt><dd>{{duration .Stats.Duration}}</dd>
 {{end}}<dt>Points</dt><dd>{{.Stats.Points}}</dd>
 </dl>{{end}}

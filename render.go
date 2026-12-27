@@ -49,6 +49,15 @@ func renderCommand(ctx context.Context, r *registry, args []string, stdout io.Wr
 	thumbnail := flags.Int("thumbnail", 0, "render a thumbnail for this size in pixels instead of a preview")
 	out := flags.String("o", "", "output file")
 	listSettings := flags.Bool("settings", false, "print the settings as JSON instead")
+	flags.Func("set", "use `NAME=VALUE` for a setting", func(s string) error {
+		name, value, _ := strings.Cut(s, "=")
+		chosen, err := r.choose(ctx, name, value)
+		if err != nil {
+			return err
+		}
+		ctx = chosen
+		return nil
+	})
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -57,6 +66,9 @@ func renderCommand(ctx context.Context, r *registry, args []string, stdout io.Wr
 	}
 	if flags.NArg() != 1 || *contentType == "" {
 		return errors.New("a file and content type are required")
+	}
+	if *thumbnail > 0 && ctx.Value(chosenSettingsKey{}) != nil {
+		return errors.New("settings only change previews, not thumbnails")
 	}
 	path := flags.Arg(0)
 

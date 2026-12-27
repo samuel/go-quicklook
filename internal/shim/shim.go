@@ -48,6 +48,8 @@ type AppSetting struct {
 	Description string   `json:"description"`
 	Value       string   `json:"value"`
 	Values      []string `json:"values"`
+	// Switch is set if the values are off and on. It's shown as a checkbox instead of a menu.
+	Switch bool `json:"switch"`
 }
 
 // Extension points for Quick Look.

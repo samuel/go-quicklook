@@ -1,16 +1,13 @@
 #import <AppKit/AppKit.h>
 
-static NSPopUpButton *findPopUp(NSView *view) {
-    if ([view isKindOfClass:NSPopUpButton.class]) {
-        return (NSPopUpButton *)view;
-    }
+// addControls adds the buttons in the grid with the settings.
+static void addControls(NSView *view, NSMutableArray<NSButton *> *controls) {
     for (NSView *subview in view.subviews) {
-        NSPopUpButton *found = findPopUp(subview);
-        if (found != nil) {
-            return found;
+        if ([view isKindOfClass:NSGridView.class] && [subview isKindOfClass:NSButton.class]) {
+            [controls addObject:(NSButton *)subview];
         }
+        addControls(subview, controls);
     }
-    return nil;
 }
 
 void chooseSetting(const char *value) {
@@ -22,14 +19,27 @@ void chooseSetting(const char *value) {
         }
         [t invalidate];
         NSView *view = NSApp.modalWindow.contentView;
-        NSPopUpButton *button = findPopUp(view);
-        NSInteger item = [button indexOfItemWithRepresentedObject:@(value)];
-        if (button == nil || item < 0) {
-            printf("the window has no control with the value\n");
+        NSMutableArray<NSButton *> *controls = [NSMutableArray array];
+        addControls(view, controls);
+        int changed = 0;
+        for (NSButton *control in controls) {
+            if (![control isKindOfClass:NSPopUpButton.class]) {
+                [control performClick:nil];
+                changed++;
+                continue;
+            }
+            NSPopUpButton *menu = (NSPopUpButton *)control;
+            NSInteger item = [menu indexOfItemWithRepresentedObject:@(value)];
+            if (item >= 0) {
+                [menu selectItemAtIndex:item];
+                [menu sendAction:menu.action to:menu.target];
+                changed++;
+            }
+        }
+        if (changed != 2) {
+            printf("changed %d of %d controls instead of 2\n", changed, (int)controls.count);
             exit(1);
         }
-        [button selectItemAtIndex:item];
-        [button sendAction:button.action to:button.target];
 
         NSBitmapImageRep *picture = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
         [NSGraphicsContext saveGraphicsState];

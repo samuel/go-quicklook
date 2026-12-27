@@ -182,6 +182,17 @@ func TestQuickLook(t *testing.T) {
 		if _, err := show(t, panel, newFile(t, "small"), "512"); err != nil {
 			t.Errorf("8x: %v", err)
 		}
+		checkText := func(want string) {
+			t.Helper()
+			if got, err := show(t, previewer, newFile(t, "settings"), ""); err != nil || strings.TrimSpace(got) != want {
+				t.Errorf("got %q, %v, want %q", got, err, want)
+			}
+		}
+		checkText("text palette VGA, grid false")
+		if err := app.ChangeSetting(t.Context(), "palette", "Amiga"); err != nil {
+			t.Fatal(err)
+		}
+		checkText("text palette Amiga, grid false")
 
 		// Choose a value in the app's window. The app prints a picture of the window.
 		out := filepath.Join(t.TempDir(), "out")
@@ -204,6 +215,7 @@ func TestQuickLook(t *testing.T) {
 		if s, err := app.Setting(t.Context(), "enlarge"); err != nil || s.Value != "off" {
 			t.Errorf("after choosing in the window: got %+v, %v", s, err)
 		}
+		checkText("text palette Amiga, grid true")
 	})
 }
 

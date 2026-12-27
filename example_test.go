@@ -34,6 +34,20 @@ func ExampleDataPreview() {
 	quicklook.Main()
 }
 
+// The user can choose a value in the app's window or with "goql settings".
+func ExampleChoiceSetting() {
+	units := quicklook.ChoiceSetting("units", "Units", "metric", "metric", "imperial")
+	preview := func(ctx context.Context, req *quicklook.Request) (quicklook.Preview, error) {
+		text := "1.0 km"
+		if units.Value(ctx) == "imperial" {
+			text = "0.6 mi"
+		}
+		return &quicklook.DataPreview{ContentType: quicklook.TypePlainText, Data: []byte(text)}, nil
+	}
+	quicklook.Handle("com.example.distance", quicklook.Handler{Preview: preview})
+	quicklook.Main()
+}
+
 // A handler that creates an image checks its size before allocating it, since the size comes from a
 // file that can't be trusted.
 func ExampleCheckImageSize() {

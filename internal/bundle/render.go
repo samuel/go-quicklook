@@ -13,8 +13,8 @@ import (
 
 // Render builds the project for this computer and runs a handler without Quick Look. The result is
 // written to out, or to the current directory if it's empty. The type is found from the file's
-// extension if contentType is empty.
-func (b *Builder) Render(ctx context.Context, path, contentType string, thumbnail int, out string) error {
+// extension if contentType is empty. Each setting is NAME=VALUE, and the others have their defaults.
+func (b *Builder) Render(ctx context.Context, path, contentType string, thumbnail int, out string, settings []string) error {
 	if contentType == "" {
 		t := b.Manifest.TypeForPath(path)
 		if t == nil {
@@ -35,8 +35,11 @@ func (b *Builder) Render(ctx context.Context, path, contentType string, thumbnai
 	if err := build.Run(); err != nil {
 		return fmt.Errorf("go build: %w", err)
 	}
-	cmd := exec.CommandContext(ctx, binary, quicklook.RenderCommand, "-type", contentType,
-		"-thumbnail", strconv.Itoa(thumbnail), "-o", out, "--", path)
+	args := []string{quicklook.RenderCommand, "-type", contentType, "-thumbnail", strconv.Itoa(thumbnail), "-o", out}
+	for _, s := range settings {
+		args = append(args, "-set", s)
+	}
+	cmd := exec.CommandContext(ctx, binary, append(args, "--", path)...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
 }

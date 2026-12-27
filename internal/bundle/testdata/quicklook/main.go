@@ -24,18 +24,23 @@ type request struct {
 	Path, Address string
 }
 
+var (
+	palette = quicklook.ChoiceSetting("palette", "Palette", "VGA", "VGA", "Amiga", "gray")
+	grid    = quicklook.SwitchSetting("grid", "Show a grid", false)
+)
+
 func main() {
 	quicklook.EnlargeImages(quicklook.EnlargeAuto)
 	if len(os.Args) == 3 && os.Args[1] == "choose" {
 		chooseSetting(os.Args[2])
 	}
 	quicklook.Handle("com.descolada.goql-test.file", quicklook.Handler{
-		Preview: func(_ context.Context, req *quicklook.Request) (quicklook.Preview, error) {
+		Preview: func(ctx context.Context, req *quicklook.Request) (quicklook.Preview, error) {
 			r, err := parse(req.Path)
 			if err != nil {
 				return nil, err
 			}
-			return preview(r.Action)
+			return preview(ctx, r.Action)
 		},
 		Thumbnail: func(_ context.Context, req *quicklook.ThumbnailRequest) (image.Image, error) {
 			r, err := parse(req.Path)
@@ -69,7 +74,7 @@ func parse(path string) (request, error) {
 	return r, json.Unmarshal(b, &r)
 }
 
-func preview(action string) (quicklook.Preview, error) {
+func preview(ctx context.Context, action string) (quicklook.Preview, error) {
 	switch action {
 	case "image":
 		// Larger than the minimum size of Quick Look's window. It would blur a small image.
@@ -78,6 +83,11 @@ func preview(action string) (quicklook.Preview, error) {
 		return &quicklook.ImagePreview{Image: quadrants(1)}, nil
 	case "text":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePlainText, Data: []byte("plain \u00fcnicode")}, nil
+	case "settings":
+		return &quicklook.DataPreview{
+			ContentType: quicklook.TypePlainText,
+			Data:        fmt.Appendf(nil, "palette %s, grid %t", palette.Value(ctx), grid.Value(ctx)),
+		}, nil
 	case "html":
 		m, err := quicklook.ImageAttachment(quadrants(1))
 		return &quicklook.DataPreview{

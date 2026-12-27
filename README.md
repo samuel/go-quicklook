@@ -42,6 +42,31 @@ Quick Look stretches and blurs images that are smaller than its window. For form
 quicklook.EnlargeImages(quicklook.EnlargeAuto)
 ```
 
+An extension can also have its own settings, which are a choice or a switch. Use the value in a preview
+handler:
+
+```go
+var (
+	palette = quicklook.ChoiceSetting("palette", "Palette", "VGA", "VGA", "Amiga")
+	grid    = quicklook.SwitchSetting("grid", "Show a grid", false)
+)
+
+func preview(ctx context.Context, req *quicklook.Request) (quicklook.Preview, error) {
+	m, err := decode(req.Path, palette.Value(ctx)) // "VGA" or "Amiga"
+	if err != nil {
+		return nil, err
+	}
+	if grid.Value(ctx) {
+		drawGrid(m)
+	}
+	return &quicklook.ImagePreview{Image: m}, nil
+}
+```
+
+Thumbnail handlers always get the defaults, because macOS keeps thumbnails and wouldn't ask for new ones
+after a change. To try a value without Quick Look, use `goql render -set palette=Amiga FILE`, or
+`palette.With(ctx, "Amiga")` with `Render` in a test.
+
 ## Building and installing
 
 Extensions have to be inside a signed app. The `goql` tool builds the app from a main package and a
@@ -112,7 +137,9 @@ goql settings RetroLook enlarge 4x   # change one
 ```
 
 A change applies to the next preview. The settings are in `~/Library/Application Support/goql`, and
-`goql uninstall` removes them.
+`goql uninstall` removes them. The values of a switch are `on` and `off`.
+
+Apps have their own settings, and this one from the library if they call `EnlargeImages`:
 
 | Setting   | Values                                                                                 |
 | --------- | -------------------------------------------------------------------------------------- |
@@ -120,7 +147,7 @@ A change applies to the next preview. The settings are in `~/Library/Application
 |           | `auto`: enlarge an image just enough to fill Quick Look's smallest window              |
 |           | `2x`, `4x`, `8x`: enlarge every image, up to a size of 1280x960 pixels                 |
 
-An app only has this setting if it calls `EnlargeImages`. It doesn't change thumbnails.
+Settings don't change thumbnails.
 
 ## quicklook.json
 
@@ -189,7 +216,7 @@ time that the extension starts, it removes the ones that are left.
 ## Examples
 
 - [`examples/gpxlook`](examples/gpxlook) shows GPS tracks as an HTML page with a drawing and
-  statistics. It's a separate module so that this package has no dependencies. To install it, run
+  statistics, and has a setting for the units. It's a separate module so that this package has no dependencies. To install it, run
   `goql install -C examples/gpxlook` from the root of the repository.
 - [RetroLook](https://github.com/samuel/retrolook) is a published app for old graphics formats: PCX,
   PaintShop Pro, MacPaint, and ANSI art. It also declares Z80 assembly files as source code so that

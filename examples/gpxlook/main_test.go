@@ -35,6 +35,18 @@ func TestPreview(t *testing.T) {
 	}
 }
 
+func TestUnits(t *testing.T) {
+	for value, want := range map[string]string{"metric": "<dd>10.84 km</dd>", "imperial": "<dd>4937 ft to 5561 ft</dd>"} {
+		p, err := quicklook.Render(units.With(t.Context(), value), "testdata/loop.gpx", contentType)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if html := string(p.(*quicklook.DataPreview).Data); !strings.Contains(html, want) {
+			t.Errorf("%s: missing %q in:\n%s", value, want, html)
+		}
+	}
+}
+
 func TestThumbnail(t *testing.T) {
 	m, err := quicklook.RenderThumbnail(t.Context(), "testdata/loop.gpx", contentType, 128, 64)
 	if err != nil {

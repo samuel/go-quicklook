@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"runtime/debug"
-	"slices"
 	"sync"
 	"time"
 
@@ -133,39 +132,6 @@ func (r *registry) setLimits(l Limits) {
 	}
 }
 
-func (r *registry) addSetting(s settings.Setting) {
-	if !slices.Contains(s.Values, s.Default) {
-		panic(fmt.Sprintf("quicklook: invalid default %q for the setting %s", s.Default, s.Name))
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if slices.ContainsFunc(r.settings, func(other settings.Setting) bool { return other.Name == s.Name }) {
-		panic("quicklook: multiple settings with the name " + s.Name)
-	}
-	r.settings = append(r.settings, s)
-}
-
-// settingValues returns the current value of every setting by name.
-func (r *registry) settingValues() map[string]string {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	if len(r.settings) == 0 {
-		return nil
-	}
-	var chosen map[string]string
-	if r.loadSettings != nil {
-		var err error
-		if chosen, err = r.loadSettings(); err != nil {
-			slog.Error("Using the default settings", "err", err)
-		}
-	}
-	values := make(map[string]string, len(r.settings))
-	for _, s := range r.settings {
-		values[s.Name] = s.Value(chosen)
-	}
-	return values
-}
-
 func (r *registry) lookup(contentType string) Handler {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -178,6 +144,8 @@ func (r *registry) preview(ctx context.Context, req *Request) (Preview, error) {
 		return nil, fmt.Errorf("%w: preview of %q", ErrNotSupported, req.ContentType)
 	}
 	return run(ctx, r, req, func(ctx context.Context) (Preview, error) {
+		values := r.settingValues(ctx)
+		ctx = context.WithValue(ctx, settingsKey{}, values)
 		p, err := h(ctx, req)
 		if err != nil {
 			return nil, err
@@ -190,7 +158,7 @@ func (r *registry) preview(ctx context.Context, req *Request) (Preview, error) {
 		}
 		if ip, ok := p.(*ImagePreview); ok {
 			scaled := *ip
-			choice := Enlarge(r.settingValues()[enlargeSetting])
+			choice := Enlarge(values[enlargeSetting])
 			scaled.Image = enlarge(scaled.Image, choice.factor(scaled.Image.Bounds()))
 			if limit := limitsFromContext(ctx).PreviewPixels; limit > 0 {
 				scaled.Image = reduce(scaled.Image, factorForPixels(scaled.Image.Bounds(), limit))

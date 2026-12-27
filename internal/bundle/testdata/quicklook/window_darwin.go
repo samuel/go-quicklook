@@ -8,8 +8,8 @@ void chooseSetting(const char *value);
 */
 import "C"
 
-// chooseSetting changes the first setting in the app's window soon after it opens, writes a picture of the window to
-// standard output, and closes it.
+// chooseSetting changes the menu with the value and clicks the checkbox in the app's window soon after it opens. Then
+// it writes a picture of the window to standard output, and closes it.
 func chooseSetting(value string) {
 	C.chooseSetting(C.CString(value)) // used until the process exits
 }

@@ -108,19 +108,3 @@ func TestEnlargeSetting(t *testing.T) {
 		t.Errorf("got %s, %v", &out, err)
 	}
 }
-
-func TestInvalidSettings(t *testing.T) {
-	for name, fn := range map[string]func(*registry){
-		"default":   func(r *registry) { r.enlargeImages("3x") },
-		"duplicate": func(r *registry) { r.enlargeImages(EnlargeOff); r.enlargeImages(EnlargeOff) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Error("no panic")
-				}
-			}()
-			fn(newRegistry())
-		})
-	}
-}

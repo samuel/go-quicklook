@@ -21,6 +21,8 @@ type Setting struct {
 	Description string   `json:"description"`
 	Default     string   `json:"default"`
 	Values      []string `json:"values"`
+	// Switch is set if the values are off and on.
+	Switch bool `json:"switch,omitempty"`
 }
 
 // Value returns the chosen value, or the default if there isn't a valid one.
