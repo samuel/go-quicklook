@@ -44,6 +44,8 @@ char *gqlAppID(void);
 void gqlShowApp(void);
 // gqlFileType returns the uniform type identifier of a file, or an error message in *error.
 char *gqlFileType(const char *path, char **error);
+// gqlTypeInfo returns a JSON object that describes a uniform type identifier, or NULL if macOS doesn't know it.
+char *gqlTypeInfo(const char *identifier);
 char *gqlTempDir(void);
 // gqlSRGBProfile returns an ICC profile. The data is allocated with malloc.
 gql_bytes gqlSRGBProfile(void);

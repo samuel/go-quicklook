@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"samuelks.com/quicklook/internal/shim"
 )
 
 // ManifestName is the name of the manifest file in a project's directory.
@@ -183,6 +185,28 @@ func (m *Manifest) TypeForPath(path string) *Type {
 		}
 	}
 	return nil
+}
+
+// typeForFile is like TypeForPath, but it also finds types that the manifest doesn't declare by asking macOS for the
+// type of the file.
+func (m *Manifest) typeForFile(path string) *Type {
+	if t := m.TypeForPath(path); t != nil {
+		return t
+	}
+	id, err := shim.FileType(path)
+	if err != nil {
+		return nil
+	}
+	return m.typeForID(id)
+}
+
+// typeForID returns the type with an identifier, or nil if there isn't one.
+func (m *Manifest) typeForID(id string) *Type {
+	i := slices.IndexFunc(m.Types, func(t Type) bool { return t.ID == id })
+	if i < 0 {
+		return nil
+	}
+	return &m.Types[i]
 }
 
 // AppName returns the file name of the app.

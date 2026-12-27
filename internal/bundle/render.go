@@ -12,11 +12,11 @@ import (
 )
 
 // Render builds the project for this computer and runs a handler without Quick Look. The result is
-// written to out, or to the current directory if it's empty. The type is found from the file's
-// extension if contentType is empty. Each setting is NAME=VALUE, and the others have their defaults.
+// written to out, or to the current directory if it's empty. The type is found from the file
+// if contentType is empty. Each setting is NAME=VALUE, and the others have their defaults.
 func (b *Builder) Render(ctx context.Context, path, contentType string, thumbnail int, out string, settings []string) error {
 	if contentType == "" {
-		t := b.Manifest.TypeForPath(path)
+		t := b.Manifest.typeForFile(path)
 		if t == nil {
 			return fmt.Errorf("the manifest has no type for %s files: use -type", filepath.Ext(path))
 		}

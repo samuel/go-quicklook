@@ -78,6 +78,26 @@ char *gqlFileType(const char *path, char **error) {
     }
 }
 
+char *gqlTypeInfo(const char *identifier) {
+    @autoreleasepool {
+        UTType *type = [UTType typeWithIdentifier:@(identifier)];
+        if (type == nil) {
+            return NULL;
+        }
+        NSMutableArray<NSString *> *supertypes = [NSMutableArray new];
+        for (UTType *supertype in type.supertypes) {
+            [supertypes addObject:supertype.identifier];
+        }
+        NSDictionary *info = @{
+            @"Description" : type.localizedDescription ?: @"",
+            @"Extensions" : type.tags[UTTagClassFilenameExtension] ?: @[],
+            @"Supertypes" : supertypes,
+        };
+        NSData *json = [NSJSONSerialization dataWithJSONObject:info options:0 error:NULL];
+        return strndup(json.bytes, json.length);
+    }
+}
+
 // title returns a value to show in a menu. A value that's all lowercase starts with a capital letter.
 static NSString *title(NSString *value) {
     if (value.length == 0 || ![value isEqualToString:value.lowercaseString]) {

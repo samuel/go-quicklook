@@ -57,3 +57,10 @@ const (
 	PointPreview   = "com.apple.quicklook.preview"
 	PointThumbnail = "com.apple.quicklook.thumbnail"
 )
+
+// TypeInfo describes a uniform type identifier.
+type TypeInfo struct {
+	Description string // in the user's language, or empty
+	Extensions  []string
+	Supertypes  []string // every type that it conforms to, directly or not
+}

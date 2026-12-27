@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"samuelks.com/quicklook/internal/shim"
 )
 
 var update = flag.Bool("update", false, "update golden files")
@@ -50,6 +52,53 @@ func TestPlistGolden(t *testing.T) {
 				t.Errorf("got:\n%s\nwant:\n%s", got, want)
 			}
 		})
+	}
+}
+
+func TestSystemTypes(t *testing.T) {
+	flic := Type{ID: "public.flc-animation", Declare: DeclareNone, Thumbnail: true}
+	unknown := Type{ID: "com.example.unknown", Declare: DeclareNone, Preview: true}
+	declared := Type{ID: "com.example.t", Declare: DeclareImported, Description: "T", Extensions: []string{"t", "u"}}
+	for _, tc := range []struct {
+		typ  Type
+		want string
+	}{
+		{unknown, "com.example.unknown"},
+		{declared, "T (.t, .u)"},
+	} {
+		if got := tc.typ.displayName(); got != tc.want {
+			t.Errorf("%s: name = %q, want %q", tc.typ.ID, got, tc.want)
+		}
+	}
+
+	if shim.LookupType(flic.ID) == nil {
+		t.Skip("requires macOS and cgo")
+	}
+	// The description depends on the user's language.
+	if got := flic.displayName(); strings.HasPrefix(got, flic.ID) || !strings.Contains(got, ".flc") {
+		t.Errorf("name = %q, want a description and extensions", got)
+	}
+	if !isAudiovisual(flic.ID) {
+		t.Errorf("%s isn't audiovisual", flic.ID)
+	}
+	if isAudiovisual("public.png") || isAudiovisual(unknown.ID) {
+		t.Error("an image or unknown type is audiovisual")
+	}
+
+	m := Manifest{Types: []Type{declared, flic}}
+	dir := t.TempDir()
+	for name, want := range map[string]string{"a.t": declared.ID, "a.flc": flic.ID, "a.png": ""} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if typ := m.typeForFile(path); typ != nil {
+			got = typ.ID
+		}
+		if got != want {
+			t.Errorf("type of %s = %q, want %q", name, got, want)
+		}
 	}
 }
 

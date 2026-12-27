@@ -27,6 +27,9 @@ func ShowApp(func() []AppSetting, func(name, value string) error) {
 // FileType is only supported on macOS with cgo.
 func FileType(string) (string, error) { return "", errors.ErrUnsupported }
 
+// LookupType returns nil because it requires macOS and cgo.
+func LookupType(string) *TypeInfo { return nil }
+
 // Trim does nothing.
 func Trim() {}
 

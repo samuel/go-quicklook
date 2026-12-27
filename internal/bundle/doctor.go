@@ -115,8 +115,8 @@ func (b *Builder) checkFile(ctx context.Context, r *report, path string) {
 		r.problem("macOS doesn't report a content type for %s: %v", path, err)
 		return
 	}
-	i := slices.IndexFunc(b.Manifest.Types, func(t Type) bool { return t.ID == contentType })
-	if i < 0 {
+	t := b.Manifest.typeForID(contentType)
+	if t == nil {
 		switch declared := b.Manifest.TypeForPath(path); {
 		case strings.HasPrefix(contentType, "dyn."):
 			r.problem("no installed app declares a type for %s files", filepath.Ext(path))
@@ -130,7 +130,7 @@ func (b *Builder) checkFile(ctx context.Context, r *report, path string) {
 	}
 	r.ok("the type of the file is %s", contentType)
 
-	if t := b.Manifest.Types[i]; !t.Preview && !t.Thumbnail {
+	if !t.Preview && !t.Thumbnail {
 		r.note("the manifest only declares this type, so previews come from the system or another app")
 		return
 	}
@@ -151,7 +151,17 @@ func (b *Builder) checkFile(ctx context.Context, r *report, path string) {
 		if len(others) == 0 {
 			r.ok("no other %s extension supports this type", e.name)
 		}
+		if e.point == shim.PointThumbnail && isAudiovisual(contentType) {
+			r.note("the type is audio or video, so macOS may use its own thumbnails instead, even if it can't read the file")
+		}
 	}
+}
+
+// isAudiovisual reports whether a type is a kind of audio or video. macOS 27 has a thumbnail extension for all of them,
+// which it prefers to the extensions of apps. pluginkit doesn't list it.
+func isAudiovisual(contentType string) bool {
+	info := shim.LookupType(contentType)
+	return info != nil && slices.Contains(info.Supertypes, "public.audiovisual-content")
 }
 
 // claimants returns the enabled extensions that list a content type.

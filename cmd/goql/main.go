@@ -366,7 +366,7 @@ func settingsCommand(ctx context.Context, args []string) error {
 func renderCommand(ctx context.Context, args []string) error {
 	flags, dir := newFlags("render", "FILE")
 	out := flags.String("o", "", "output file (default is named after FILE in the current directory)")
-	contentType := flags.String("type", "", "content type (default is found from the file extension)")
+	contentType := flags.String("type", "", "content type (default is the type of the file)")
 	thumbnail := flags.Int("thumbnail", 0, "render a thumbnail for this size in pixels instead of a preview (the result can be up to twice as large)")
 	var settings []string
 	flags.Func("set", "use `NAME=VALUE` for a setting of a preview (can be repeated)", func(s string) error {

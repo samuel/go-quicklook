@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"samuelks.com/quicklook/internal/shim"
 )
 
 // CheckInstall returns an error if installing the app could affect one that isn't an earlier version
@@ -102,13 +104,6 @@ func (b *Builder) Summary(ctx context.Context, w io.Writer) error {
 	}
 	s.WriteString("File types:\n")
 	for _, t := range m.Types {
-		name := t.Description
-		if name == "" {
-			name = t.ID
-		}
-		if len(t.Extensions) != 0 {
-			name += " (." + strings.Join(t.Extensions, ", .") + ")"
-		}
 		var kinds []string
 		if t.Preview {
 			kinds = append(kinds, "previews")
@@ -119,7 +114,7 @@ func (b *Builder) Summary(ctx context.Context, w io.Writer) error {
 		if len(kinds) == 0 {
 			kinds = append(kinds, "declared only")
 		}
-		fmt.Fprintf(&s, "  %s: %s\n", printable(name), strings.Join(kinds, " and "))
+		fmt.Fprintf(&s, "  %s: %s\n", printable(t.displayName()), strings.Join(kinds, " and "))
 		for _, e := range m.extensions() {
 			if !slices.Contains(e.types, t.ID) {
 				continue
@@ -137,6 +132,24 @@ func (b *Builder) Summary(ctx context.Context, w io.Writer) error {
 	}
 	_, err = io.WriteString(w, s.String())
 	return err
+}
+
+// displayName returns the description and file extensions of a type. They come from macOS if the manifest doesn't
+// declare the type.
+func (t *Type) displayName() string {
+	name, extensions := t.Description, t.Extensions
+	if t.Declare == DeclareNone {
+		if info := shim.LookupType(t.ID); info != nil {
+			name, extensions = info.Description, info.Extensions
+		}
+	}
+	if name == "" {
+		name = t.ID
+	}
+	if len(extensions) != 0 {
+		name += " (." + strings.Join(extensions, ", .") + ")"
+	}
+	return name
 }
 
 // printable replaces characters that could change how a terminal shows the rest of the text.

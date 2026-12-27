@@ -105,6 +105,23 @@ func FileType(path string) (string, error) {
 	return C.GoString(id), nil
 }
 
+// LookupType returns what macOS knows about a uniform type identifier, or nil if no app or system component
+// declares it.
+func LookupType(id string) *TypeInfo {
+	cid := C.CString(id)
+	defer C.free(unsafe.Pointer(cid))
+	info := C.gqlTypeInfo(cid)
+	if info == nil {
+		return nil
+	}
+	defer C.free(unsafe.Pointer(info))
+	var t TypeInfo
+	if err := json.Unmarshal([]byte(C.GoString(info)), &t); err != nil {
+		return nil
+	}
+	return &t
+}
+
 var (
 	appSettings   func() []AppSetting
 	changeSetting func(name, value string) error
