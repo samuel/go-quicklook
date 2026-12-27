@@ -163,6 +163,7 @@ func (r *registry) preview(ctx context.Context, req *Request) (Preview, error) {
 			if limit := limitsFromContext(ctx).PreviewPixels; limit > 0 {
 				scaled.Image = reduce(scaled.Image, factorForPixels(scaled.Image.Bounds(), limit))
 			}
+			scaled.Image = Background(values[backgroundSetting]).draw(scaled.Image)
 			return &scaled, nil
 		}
 		return p, nil

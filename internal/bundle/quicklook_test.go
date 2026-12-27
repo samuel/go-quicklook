@@ -123,8 +123,8 @@ func TestQuickLook(t *testing.T) {
 		{"text", "text plain \u00fcnicode", nil},
 		{"file", "text a file", nil},
 		{"html", "html a page 64", nil},
-		{"image", "remote", checkImagePreview},
-		{"image open", "remote", checkImagePreview},
+		{"image", "remote", func(t *testing.T, m image.Image) { checkImagePreview(t, m, nil) }},
+		{"image open", "remote", func(t *testing.T, m image.Image) { checkImagePreview(t, m, nil) }},
 		{"files", "text 0 files", nil},
 		{"pdf", "remote", checkPDFPreview},
 		{"error", "none", nil},
@@ -160,6 +160,20 @@ func TestQuickLook(t *testing.T) {
 		if _, err := show(t, panel, newFile(t, "image"), "512"); err != nil {
 			t.Error(err)
 		}
+	})
+	t.Run("background", func(t *testing.T) {
+		app, err := FindApp(t.Context(), "GoqlTest")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := app.ChangeSetting(t.Context(), "background", "black"); err != nil {
+			t.Fatal(err)
+		}
+		picture := filepath.Join(t.ArtifactDir(), "background.png")
+		if got, err := show(t, previewer, newFile(t, "image"), picture); err != nil || strings.TrimSpace(got) != "remote" {
+			t.Fatalf("got %q, %v", got, err)
+		}
+		checkImagePreview(t, readPicture(t, picture), color.Black)
 	})
 	t.Run("settings", func(t *testing.T) {
 		app, err := FindApp(t.Context(), "GoqlTest")
@@ -288,8 +302,8 @@ func readPicture(t *testing.T, path string) image.Image {
 }
 
 // checkImagePreview checks a picture of a preview of the test app's image. Quick Look chooses its position,
-// size, and background.
-func checkImagePreview(t *testing.T, m image.Image) {
+// size, and what's behind the transparent quadrant if background is nil.
+func checkImagePreview(t *testing.T, m image.Image, background color.Color) {
 	t.Helper()
 	red := findColor(t, m, color.RGBA{R: 200, A: 255})
 	green := findColor(t, m, color.RGBA{G: 150, A: 255})
@@ -313,8 +327,14 @@ func checkImagePreview(t *testing.T, m image.Image) {
 			t.Errorf("%s quadrant is at %v, want %v", q.name, q.got, q.want)
 		}
 	}
-	// The last quadrant is transparent, so it's the same as what's next to the image.
 	center := red.Max.Add(size.Div(2))
+	if background != nil {
+		if got := m.At(center.X, center.Y); !similar(got, background) {
+			t.Errorf("transparent quadrant = %v, want %v", got, background)
+		}
+		return
+	}
+	// The last quadrant is the same as what's next to the image.
 	outside := image.Pt(center.X, red.Max.Y+size.Y+size.Y/4)
 	if !outside.In(m.Bounds()) {
 		outside = image.Pt(red.Max.X+size.X+size.X/4, center.Y)

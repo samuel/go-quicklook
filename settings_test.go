@@ -116,6 +116,7 @@ func TestInvalidSettings(t *testing.T) {
 		"enlarge default":    func(r *registry) { r.enlargeImages("3x") },
 		"enlarge twice":      func(r *registry) { r.enlargeImages(EnlargeOff); r.enlargeImages(EnlargeOff) },
 		"name of another":    func(r *registry) { r.enlargeImages(EnlargeOff); r.switchSetting("enlarge", "Enlarge", true) },
+		"background default": func(r *registry) { r.imageBackground("red") },
 		"empty name":         func(r *registry) { r.switchSetting("", "Grid", true) },
 		"name like a flag":   func(r *registry) { r.switchSetting("-grid", "Grid", true) },
 		"name with a space":  func(r *registry) { r.switchSetting("a grid", "Grid", true) },

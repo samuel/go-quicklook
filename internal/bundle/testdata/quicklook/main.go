@@ -31,6 +31,7 @@ var (
 
 func main() {
 	quicklook.EnlargeImages(quicklook.EnlargeAuto)
+	quicklook.ImageBackground(quicklook.BackgroundNone)
 	if len(os.Args) == 3 && os.Args[1] == "choose" {
 		chooseSetting(os.Args[2])
 	}

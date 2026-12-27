@@ -42,6 +42,13 @@ Quick Look stretches and blurs images that are smaller than its window. For form
 quicklook.EnlargeImages(quicklook.EnlargeAuto)
 ```
 
+For formats with transparency, `ImageBackground` lets the user choose what's behind the image. Otherwise dark
+parts can be hard to see when macOS uses its dark appearance:
+
+```go
+quicklook.ImageBackground(quicklook.BackgroundCheckerboard)
+```
+
 An extension can also have its own settings, which are a choice or a switch. Use the value in a preview
 handler:
 
@@ -139,13 +146,15 @@ goql settings RetroLook enlarge 4x   # change one
 A change applies to the next preview. The settings are in `~/Library/Application Support/goql`, and
 `goql uninstall` removes them. The values of a switch are `on` and `off`.
 
-Apps have their own settings, and this one from the library if they call `EnlargeImages`:
+Apps have their own settings, and these from the library if they call `EnlargeImages` or `ImageBackground`:
 
-| Setting   | Values                                                                                 |
-| --------- | -------------------------------------------------------------------------------------- |
-| `enlarge` | `off`: Quick Look stretches small images, which blurs them                             |
-|           | `auto`: enlarge an image just enough to fill Quick Look's smallest window              |
-|           | `2x`, `4x`, `8x`: enlarge every image, up to a size of 1280x960 pixels                 |
+| Setting      | Values                                                                              |
+| ------------ | ----------------------------------------------------------------------------------- |
+| `background` | `none`: the window shows through the transparent parts of images                    |
+|              | `white`, `black`, `checkerboard`: show this behind the image                        |
+| `enlarge`    | `off`: Quick Look stretches small images, which blurs them                          |
+|              | `auto`: enlarge an image just enough to fill Quick Look's smallest window           |
+|              | `2x`, `4x`, `8x`: enlarge every image, up to a size of 1280x960 pixels              |
 
 Settings don't change thumbnails.
 
