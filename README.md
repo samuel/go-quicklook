@@ -227,11 +227,10 @@ time that the extension starts, it removes the ones that are left.
 ## Examples
 
 - [`examples/gpxlook`](examples/gpxlook) shows GPS tracks as an HTML page with a drawing and
-  statistics, and has a setting for the units. It's a separate module so that this package has no dependencies. To install it, run
-  `goql install -C examples/gpxlook` from the root of the repository.
+  statistics, and has a setting for the units. It's a separate module so that this package has no
+  dependencies. To install it, run `goql install -C examples/gpxlook` from the root of the repository.
 - [RetroLook](https://github.com/samuel/retrolook) is a published app for old graphics formats: PCX,
-  PaintShop Pro, MacPaint, and ANSI art. It also declares Z80 assembly files as source code so that
-  macOS shows them as text. To install it, run `goql install samuelks.com/retrolook`.
+  PaintShop Pro, MacPaint, and ANSI art. To install it, run `goql install samuelks.com/retrolook`.
 
 ## License
 
