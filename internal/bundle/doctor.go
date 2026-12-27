@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"samuelks.com/quicklook/internal/shim"
 )
 
 type report struct {
@@ -108,10 +110,9 @@ func (b *Builder) checkRegistration(ctx context.Context, r *report, app string) 
 }
 
 func (b *Builder) checkFile(ctx context.Context, r *report, path string) {
-	out, err := output(ctx, "mdls", "-raw", "-name", "kMDItemContentType", path)
-	contentType := strings.TrimSpace(out)
-	if err != nil || contentType == "" || contentType == "(null)" {
-		r.problem("macOS doesn't report a content type for %s", path)
+	contentType, err := shim.FileType(path)
+	if err != nil {
+		r.problem("macOS doesn't report a content type for %s: %v", path, err)
 		return
 	}
 	i := slices.IndexFunc(b.Manifest.Types, func(t Type) bool { return t.ID == contentType })

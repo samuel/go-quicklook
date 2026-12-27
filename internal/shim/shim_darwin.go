@@ -91,6 +91,20 @@ func AppID() string {
 	return C.GoString(id)
 }
 
+// FileType returns the uniform type identifier that macOS uses for a file.
+func FileType(path string) (string, error) {
+	cpath := C.CString(path)
+	defer C.free(unsafe.Pointer(cpath))
+	var cerr *C.char
+	id := C.gqlFileType(cpath, &cerr)
+	if cerr != nil {
+		defer C.free(unsafe.Pointer(cerr))
+		return "", errors.New(C.GoString(cerr))
+	}
+	defer C.free(unsafe.Pointer(id))
+	return C.GoString(id), nil
+}
+
 var (
 	appSettings   func() []AppSetting
 	changeSetting func(name, value string) error

@@ -2,7 +2,10 @@
 
 package shim
 
-import "io"
+import (
+	"errors"
+	"io"
+)
 
 // CurrentExtension returns nil because extensions require macOS and cgo.
 func CurrentExtension() *Extension { return nil }
@@ -20,6 +23,9 @@ func AppID() string { return "" }
 func ShowApp(func() []AppSetting, func(name, value string) error) {
 	panic("shim: not supported on this platform")
 }
+
+// FileType is only supported on macOS with cgo.
+func FileType(string) (string, error) { return "", errors.ErrUnsupported }
 
 // Trim does nothing.
 func Trim() {}

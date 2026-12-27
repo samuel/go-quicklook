@@ -43,7 +43,11 @@ func TestQuickLook(t *testing.T) {
 	if _, err := b.Install(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if problems, err := b.Doctor(t.Context(), t.Output(), ""); err != nil || problems != 0 {
+	sample := filepath.Join(t.TempDir(), "sample.goqltest")
+	if err := os.WriteFile(sample, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if problems, err := b.Doctor(t.Context(), t.Output(), sample); err != nil || problems != 0 {
 		t.Errorf("doctor found %d problems, %v", problems, err)
 	}
 

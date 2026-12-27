@@ -64,6 +64,20 @@ char *gqlAppID(void) {
     }
 }
 
+char *gqlFileType(const char *path, char **error) {
+    @autoreleasepool {
+        NSString *type;
+        NSError *failure;
+        // Unlike mdls, this also works when Spotlight is off.
+        if (![[NSURL fileURLWithPath:@(path)] getResourceValue:&type forKey:NSURLTypeIdentifierKey error:&failure] ||
+            type == nil) {
+            *error = strdup((failure.localizedDescription ?: @"the file has no type").UTF8String);
+            return NULL;
+        }
+        return strdup(type.UTF8String);
+    }
+}
+
 // title returns a value to show in a menu. A value that's all lowercase starts with a capital letter.
 static NSString *title(NSString *value) {
     if (value.length == 0 || ![value isEqualToString:value.lowercaseString]) {

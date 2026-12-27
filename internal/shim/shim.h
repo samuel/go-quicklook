@@ -42,6 +42,8 @@ char *gqlExtensionInfo(void);
 char *gqlAppID(void);
 // gqlShowApp shows a window that describes the extensions in the app. It calls gqlSettings and gqlChangeSetting.
 void gqlShowApp(void);
+// gqlFileType returns the uniform type identifier of a file, or an error message in *error.
+char *gqlFileType(const char *path, char **error);
 char *gqlTempDir(void);
 // gqlSRGBProfile returns an ICC profile. The data is allocated with malloc.
 gql_bytes gqlSRGBProfile(void);
