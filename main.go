@@ -21,7 +21,8 @@ import (
 const memoryLimit = 512 << 20
 
 // Main runs the program and doesn't return. When started by macOS as an extension it serves
-// requests using the registered handlers. As an app it shows a window that describes the extensions.
+// requests using the registered handlers. As an app it shows a window that describes the extensions
+// and has controls for their settings.
 // From the command line it runs [RenderCommand] or lists the supported content types.
 //
 // In an extension the default [slog] logger writes to the unified log, with the bundle identifier of
@@ -37,7 +38,8 @@ func Main() {
 			}
 			os.Exit(0)
 		}
-		if shim.ShowApp() {
+		if id := shim.AppID(); id != "" {
+			showApp(defaultRegistry, id)
 			os.Exit(0)
 		}
 		fmt.Println("This program contains Quick Look extensions for:")
@@ -86,6 +88,27 @@ func Main() {
 		os.Exit(1)
 	}
 	os.Exit(shim.Run(p))
+}
+
+// showApp shows the app's window and saves the settings that the user changes.
+func showApp(r *registry, id string) {
+	dir, dirErr := settings.Dir(id)
+	if dirErr == nil {
+		r.loadSettings = func() (map[string]string, error) { return settings.Load(dir) }
+	}
+	values := r.settingValues()
+	var list []shim.AppSetting
+	for _, s := range r.settings {
+		list = append(list, shim.AppSetting{
+			Name: s.Name, Description: s.Description, Value: values[s.Name], Values: s.Values,
+		})
+	}
+	shim.ShowApp(list, func(name, value string) error {
+		if dirErr != nil {
+			return dirErr
+		}
+		return settings.Change(dir, name, value)
+	})
 }
 
 func (r *registry) contentTypes() []string {

@@ -25,8 +25,17 @@ func TestSettings(t *testing.T) {
 			t.Errorf("got %v, %v, want %v", got, err, want)
 		}
 	}
+	if err := Change(dir, "a", "3"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Load(dir); err != nil || !maps.Equal(got, map[string]string{"a": "3", "b": "x"}) {
+		t.Errorf("after a change: got %v, %v", got, err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, fileName), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if err := Change(dir, "a", "1"); err == nil {
+		t.Error("changed an invalid file")
 	}
 	if _, err := Load(dir); err == nil {
 		t.Error("no error for an invalid file")

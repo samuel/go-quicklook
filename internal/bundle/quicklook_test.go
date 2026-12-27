@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -180,6 +181,22 @@ func TestQuickLook(t *testing.T) {
 		}
 		if _, err := show(t, panel, newFile(t, "small"), "512"); err != nil {
 			t.Errorf("8x: %v", err)
+		}
+
+		// Choose a value in the app's window. The app prints a picture of the window.
+		out := filepath.Join(t.TempDir(), "out")
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		if _, err := output(ctx, "open", "-n", "-W", "--stdout", out, app.Path, "--args", "choose", "off"); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(out); err != nil || !bytes.HasPrefix(b, []byte("\x89PNG")) {
+			t.Errorf("no picture of the window: %q, %v", b[:min(len(b), 200)], err)
+		} else if err := os.WriteFile(filepath.Join(t.ArtifactDir(), "app.png"), b, 0o600); err != nil {
+			t.Error(err)
+		}
+		if s, err := app.Setting(t.Context(), "enlarge"); err != nil || s.Value != "off" {
+			t.Errorf("after choosing in the window: got %+v, %v", s, err)
 		}
 	})
 }

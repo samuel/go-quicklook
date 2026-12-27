@@ -80,16 +80,8 @@ func (a *App) ChangeSetting(ctx context.Context, name, value string) error {
 	if err != nil {
 		return err
 	}
-	chosen, err := settings.Load(dir)
-	if err != nil {
-		return err
-	}
-	if chosen == nil {
-		chosen = make(map[string]string)
-	}
-	chosen[name] = value
 	if err := settings.Create(dir); err != nil {
 		return err
 	}
-	return settings.Save(dir, chosen)
+	return settings.Change(dir, name, value)
 }

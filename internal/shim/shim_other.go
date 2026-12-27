@@ -13,8 +13,13 @@ func SRGBProfile() []byte { return nil }
 // Run is only supported on macOS with cgo.
 func Run(Provider) int { panic("shim: not supported on this platform") }
 
-// ShowApp returns false because apps require macOS and cgo.
-func ShowApp() bool { return false }
+// AppID returns an empty string because apps require macOS and cgo.
+func AppID() string { return "" }
+
+// ShowApp is only supported on macOS with cgo.
+func ShowApp([]AppSetting, func(name, value string) error) {
+	panic("shim: not supported on this platform")
+}
 
 // Trim does nothing.
 func Trim() {}

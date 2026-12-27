@@ -26,6 +26,9 @@ type request struct {
 
 func main() {
 	quicklook.EnlargeImages(quicklook.EnlargeAuto)
+	if len(os.Args) == 3 && os.Args[1] == "choose" {
+		chooseSetting(os.Args[2])
+	}
 	quicklook.Handle("com.descolada.goql-test.file", quicklook.Handler{
 		Preview: func(_ context.Context, req *quicklook.Request) (quicklook.Preview, error) {
 			r, err := parse(req.Path)

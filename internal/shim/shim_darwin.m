@@ -47,12 +47,78 @@ gql_bytes gqlSRGBProfile(void) {
     return (gql_bytes){data, profile.length};
 }
 
-int gqlShowApp(void) {
+static NSString *takeString(char *s) {
+    if (s == NULL) {
+        return nil;
+    }
+    NSString *str = @(s);
+    free(s);
+    return str;
+}
+
+char *gqlAppID(void) {
     @autoreleasepool {
         NSBundle *bundle = NSBundle.mainBundle;
-        if (![bundle.infoDictionary[@"CFBundlePackageType"] isEqual:@"APPL"]) {
-            return 0;
+        BOOL isApp = [bundle.infoDictionary[@"CFBundlePackageType"] isEqual:@"APPL"];
+        return strdup(isApp && bundle.bundleIdentifier != nil ? bundle.bundleIdentifier.UTF8String : "");
+    }
+}
+
+// GQLSettings has the controls for the app's settings. Each one is a dictionary with the fields of AppSetting.
+@interface GQLSettings : NSObject
+@property NSArray<NSDictionary *> *settings;
+@end
+
+@implementation GQLSettings
+- (NSView *)view {
+    NSGridView *grid = [NSGridView gridViewWithNumberOfColumns:2 rows:0];
+    grid.rowAlignment = NSGridRowAlignmentFirstBaseline;
+    [self.settings enumerateObjectsUsingBlock:^(NSDictionary *setting, NSUInteger i, BOOL *stop) {
+        NSPopUpButton *button = [NSPopUpButton new];
+        for (NSString *value in setting[@"values"]) {
+            [button addItemWithTitle:[[value substringToIndex:1].uppercaseString
+                                         stringByAppendingString:[value substringFromIndex:1]]];
+            button.lastItem.representedObject = value;
         }
+        [button selectItemAtIndex:[setting[@"values"] indexOfObject:setting[@"value"]]];
+        button.tag = i;
+        button.target = self;
+        button.action = @selector(change:);
+        button.accessibilityLabel = setting[@"description"];
+        NSString *label = [setting[@"description"] stringByAppendingString:@":"];
+        [grid addRowWithViews:@[ [NSTextField labelWithString:label], button ]];
+    }];
+    NSTextField *note = [NSTextField labelWithString:@"Changes apply to the next preview."];
+    note.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+    note.textColor = NSColor.secondaryLabelColor;
+    NSStackView *stack = [NSStackView stackViewWithViews:@[ grid, note ]];
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeLeading;
+    stack.frame = (NSRect){NSZeroPoint, stack.fittingSize};
+    // NSAlert only aligns a view with its text if the view has no constraints of its own.
+    NSView *view = [[NSView alloc] initWithFrame:stack.frame];
+    [view addSubview:stack];
+    return view;
+}
+- (void)change:(NSPopUpButton *)button {
+    NSMutableDictionary *setting = (NSMutableDictionary *)self.settings[button.tag];
+    NSString *value = button.selectedItem.representedObject;
+    NSString *error = takeString(gqlChangeSetting((char *)[setting[@"name"] UTF8String], (char *)value.UTF8String));
+    if (error == nil) {
+        setting[@"value"] = value;
+        return;
+    }
+    [button selectItemAtIndex:[setting[@"values"] indexOfObject:setting[@"value"]]];
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"The setting couldn't be saved";
+    alert.informativeText = error;
+    [alert runModal];
+}
+@end
+
+void gqlShowApp(const char *settings) {
+    @autoreleasepool {
+        NSBundle *bundle = NSBundle.mainBundle;
         NSMutableOrderedSet<NSString *> *types = [NSMutableOrderedSet orderedSet];
         for (NSURL *url in [NSFileManager.defaultManager contentsOfDirectoryAtURL:bundle.builtInPlugInsURL
                                                        includingPropertiesForKeys:nil
@@ -72,6 +138,14 @@ int gqlShowApp(void) {
                              @"If files don't show a preview, check that Quick Look is turned on for the app in "
                              @"System Settings > General > Login Items & Extensions.",
                              [types.array componentsJoinedByString:@"\n"]];
+        // The controls don't keep a reference to it.
+        NS_VALID_UNTIL_END_OF_SCOPE GQLSettings *controls = [GQLSettings new];
+        controls.settings = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:settings length:strlen(settings)]
+                                                            options:NSJSONReadingMutableContainers
+                                                              error:NULL];
+        if (controls.settings.count != 0) {
+            alert.accessoryView = [controls view];
+        }
         [alert addButtonWithTitle:@"Done"];
         [alert addButtonWithTitle:@"Open System Settings"];
         [NSApp activateIgnoringOtherApps:YES];
@@ -79,7 +153,6 @@ int gqlShowApp(void) {
             [NSWorkspace.sharedWorkspace
                 openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.LoginItems-Settings.extension"]];
         }
-        return 1;
     }
 }
 
@@ -112,15 +185,6 @@ void gqlLog(const char *message, size_t len) {
     gqlRelease(_handle);
 }
 @end
-
-static NSString *takeString(char *s) {
-    if (s == NULL) {
-        return nil;
-    }
-    NSString *str = @(s);
-    free(s);
-    return str;
-}
 
 static NSError *makeError(NSString *message) {
     return [NSError errorWithDomain:@"quicklook"

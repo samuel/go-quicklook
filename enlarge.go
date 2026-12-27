@@ -26,7 +26,7 @@ const (
 
 const enlargeSetting = "enlarge"
 
-// EnlargeImages lets the user choose how previews enlarge small images, with "goql settings". It applies to every
+// EnlargeImages lets the user choose how previews enlarge small images, in the app's window or with "goql settings". It applies to every
 // [ImagePreview], but not to thumbnails. It's meant for formats with pixel art, since photos would look blocky.
 // Call it before [Main].
 func EnlargeImages(initial Enlarge) {

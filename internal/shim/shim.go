@@ -42,6 +42,14 @@ type Extension struct {
 	TempDir string
 }
 
+// AppSetting is a setting to show in the app's window.
+type AppSetting struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Value       string   `json:"value"`
+	Values      []string `json:"values"`
+}
+
 // Extension points for Quick Look.
 const (
 	PointPreview   = "com.apple.quicklook.preview"

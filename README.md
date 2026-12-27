@@ -35,8 +35,8 @@ Limits on file size, image size, time, and concurrency apply to every handler. C
 `SetLimits`.
 
 Quick Look stretches and blurs images that are smaller than its window. For formats with pixel art, call
-`EnlargeImages` to enlarge them with sharp edges instead. The user can choose how with
-[`goql settings`](#settings):
+`EnlargeImages` to enlarge them with sharp edges instead. The user can choose how in the app's
+[settings](#settings):
 
 ```go
 quicklook.EnlargeImages(quicklook.EnlargeAuto)
@@ -103,6 +103,8 @@ it's asked to preview. Only install apps from people you trust.
 To publish an app, push its module and tag a version. The `go.mod` file can't have `replace` directives.
 
 ## Settings
+
+Open an app from `~/Applications` to change its settings, or use `goql`:
 
 ```sh
 goql settings RetroLook              # show the settings

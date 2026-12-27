@@ -12,6 +12,7 @@ package shim
 import "C"
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -82,9 +83,36 @@ func Run(p Provider) int {
 	return int(C.gqlRun())
 }
 
-// ShowApp shows a window that describes the extensions in the app and returns when it's closed. It
-// returns false if the process isn't an app.
-func ShowApp() bool { return C.gqlShowApp() != 0 }
+// AppID returns the bundle identifier of the app that the process is running as, or an empty string if it isn't
+// an app.
+func AppID() string {
+	id := C.gqlAppID()
+	defer C.free(unsafe.Pointer(id))
+	return C.GoString(id)
+}
+
+var changeSetting func(name, value string) error
+
+// ShowApp shows a window that describes the extensions in the app and returns when it's closed. It calls change
+// when the user changes a setting. It must be called from the main goroutine.
+func ShowApp(list []AppSetting, change func(name, value string) error) {
+	b, err := json.Marshal(list)
+	if err != nil {
+		panic(err) // the type always has a JSON encoding
+	}
+	changeSetting = change
+	settings := C.CString(string(b))
+	defer C.free(unsafe.Pointer(settings))
+	C.gqlShowApp(settings)
+}
+
+//export gqlChangeSetting
+func gqlChangeSetting(name, value *C.char) *C.char {
+	if err := changeSetting(C.GoString(name), C.GoString(value)); err != nil {
+		return C.CString(err.Error())
+	}
+	return nil
+}
 
 type logWriter struct{}
 

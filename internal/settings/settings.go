@@ -82,6 +82,19 @@ func Save(dir string, values map[string]string) error {
 	return os.Rename(path+".new", path)
 }
 
+// Change saves the value of one setting and keeps the others.
+func Change(dir, name, value string) error {
+	chosen, err := Load(dir)
+	if err != nil {
+		return err
+	}
+	if chosen == nil {
+		chosen = make(map[string]string)
+	}
+	chosen[name] = value
+	return Save(dir, chosen)
+}
+
 // Create creates the directory, since the sandbox doesn't let the app do that.
 func Create(dir string) error { return os.MkdirAll(dir, 0o700) }
 
