@@ -266,9 +266,18 @@ func TestInitModule(t *testing.T) {
 }
 
 func TestHandlerRank(t *testing.T) {
-	for conformsTo, want := range map[string]string{"public.image": "Alternate", "public.source-code": "None", "public.data": "None"} {
-		if got := (&Type{ConformsTo: []string{conformsTo}}).handlerRank(); got != want {
-			t.Errorf("%s: got %s, want %s", conformsTo, got, want)
+	for _, tc := range []struct {
+		conformsTo string
+		open       bool
+		want       string
+	}{
+		{"public.image", false, "Alternate"},
+		{"public.source-code", false, "None"},
+		{"public.data", false, "None"},
+		{"public.data", true, "Alternate"},
+	} {
+		if got := (&Type{ConformsTo: []string{tc.conformsTo}, Open: tc.open}).handlerRank(); got != tc.want {
+			t.Errorf("%s with open %t: got %s, want %s", tc.conformsTo, tc.open, got, tc.want)
 		}
 	}
 }

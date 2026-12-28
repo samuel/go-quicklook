@@ -137,7 +137,7 @@ func (m *Manifest) appInfo(src *Source) dict {
 		d[sourceKey] = dict{"Package": src.Package, "Version": src.Version, "Sum": src.Sum}
 	}
 	for _, t := range m.Types {
-		if t.Preview {
+		if t.Preview || t.Open {
 			document := dict{
 				"CFBundleTypeRole":   "Viewer",
 				"LSHandlerRank":      t.handlerRank(),
@@ -180,11 +180,11 @@ func (m *Manifest) appInfo(src *Source) dict {
 	return d
 }
 
-// handlerRank returns whether the app is offered to open files of a type. An alternate handler only becomes the default
+// handlerRank returns whether Finder offers the app to open files of a type. An alternate handler only becomes the default
 // if no other app has the same type. That includes a type that conforms to text, which the user would rather open in
 // an editor. Without a rank, the user can still choose the app or drop files on it.
 func (t *Type) handlerRank() string {
-	if slices.Contains(t.ConformsTo, "public.image") {
+	if t.Open || slices.Contains(t.ConformsTo, "public.image") {
 		return "Alternate"
 	}
 	return "None"

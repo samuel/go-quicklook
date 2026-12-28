@@ -170,19 +170,19 @@ static NSToolbarItemIdentifier const openAsItem = @"openAs", zoomItem = @"zoom";
 }
 
 - (void)chooseType:(NSPopUpButton *)sender {
+    [self openAs:sender.selectedItem.representedObject];
+}
+- (void)openAs:(NSString *)type {
     if (self.type == nil) {
-        [sender removeItemAtIndex:0];
+        [self.typeMenu removeItemAtIndex:0];
     }
-    self.type = sender.selectedItem.representedObject;
+    self.type = type;
+    [self.typeMenu selectItemAtIndex:[self.typeMenu indexOfItemWithRepresentedObject:type]];
     [self load];
 }
 
 - (void)load {
     NSInteger request = ++self.request;
-    if (self.type == nil) {
-        [self showMessage:@"The type of this file isn't one that the app knows. Choose a format at the top of the window."];
-        return;
-    }
     // A window that opens right away would change its size soon after for most images.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4), dispatch_get_main_queue(), ^{
         if (request == self.request && self.window != nil) {
@@ -190,6 +190,10 @@ static NSToolbarItemIdentifier const openAsItem = @"openAs", zoomItem = @"zoom";
             [self showWindow];
         }
     });
+    if (self.type == nil) {
+        [self matchFor:request];
+        return;
+    }
     NSString *type = self.type;
     NSURL *url = self.url;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -209,6 +213,25 @@ static NSToolbarItemIdentifier const openAsItem = @"openAs", zoomItem = @"zoom";
             } else {
                 [self showContent:content title:reply.title size:reply.size];
             }
+        });
+    });
+}
+
+// matchFor looks for a type that recognizes the contents of the file.
+- (void)matchFor:(NSInteger)request {
+    NSURL *url = self.url;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *type = takeString(gqlMatch((char *)url.fileSystemRepresentation));
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (request != self.request || self.window == nil) {
+                return;
+            }
+            if ([self.types containsObject:type]) {
+                [self openAs:type];
+                return;
+            }
+            self.request++; // the window doesn't have to show progress anymore
+            [self showMessage:@"The app doesn't recognize this file. Choose a format at the top of the window."];
         });
     });
 }

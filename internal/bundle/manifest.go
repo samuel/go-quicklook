@@ -41,7 +41,7 @@ const (
 	DeclareNone     Declare = "none"     // already declared by the system or another app
 )
 
-// Type is a file type that the app supports. If neither Preview nor Thumbnail is set then the type
+// Type is a file type that the app supports. If Preview, Thumbnail, and Open aren't set then the type
 // is only declared, which is enough for the system to preview a type that conforms to one it supports,
 // such as public.source-code.
 type Type struct {
@@ -54,6 +54,8 @@ type Type struct {
 	ReferenceURL string   `json:"referenceURL,omitempty"`
 	Preview      bool     `json:"preview"`
 	Thumbnail    bool     `json:"thumbnail"`
+	// Open adds the app to Finder's "Open With" menu for the type.
+	Open bool `json:"open,omitempty"`
 }
 
 // LoadManifest reads and validates the manifest in a project's directory.
@@ -146,8 +148,8 @@ func (t *Type) validate() []error {
 	}
 	switch t.Declare {
 	case DeclareNone:
-		if !t.Preview && !t.Thumbnail {
-			fail("preview, thumbnail, or both must be true")
+		if !t.Preview && !t.Thumbnail && !t.Open {
+			fail("preview, thumbnail, or open must be true")
 		}
 		if t.Description != "" || t.ReferenceURL != "" || len(t.Extensions)+len(t.MIMETypes)+len(t.ConformsTo) != 0 {
 			fail(`description, extensions, mimeTypes, conformsTo, and referenceURL aren't used when declare is "none"`)

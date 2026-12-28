@@ -111,6 +111,9 @@ func (r *registry) handle(contentType string, h Handler) {
 	if h.Preview == nil && h.Thumbnail == nil {
 		panic("quicklook: handler for " + contentType + " has no functions")
 	}
+	if h.Match != nil && h.Preview == nil {
+		panic("quicklook: handler for " + contentType + " has Match without Preview")
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.handlers[contentType]; ok {
@@ -168,6 +171,25 @@ func (r *registry) preview(ctx context.Context, req *Request) (Preview, error) {
 		}
 		return p, nil
 	})
+}
+
+// match returns the content type of the first handler that recognizes a file by its contents, or an empty string.
+func (r *registry) match(ctx context.Context, path string) string {
+	for _, contentType := range r.contentTypes() {
+		match := r.lookup(contentType).Match
+		if match == nil {
+			continue
+		}
+		req := &Request{Path: path, ContentType: contentType}
+		ok, err := run(ctx, r, req, func(ctx context.Context) (bool, error) { return match(ctx, req), nil })
+		if err != nil {
+			slog.Error("Recognizing a file failed", "contentType", contentType, "err", err)
+		}
+		if ok {
+			return contentType
+		}
+	}
+	return ""
 }
 
 func (r *registry) thumbnail(ctx context.Context, req *ThumbnailRequest) (image.Image, error) {

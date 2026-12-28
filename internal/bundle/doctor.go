@@ -130,6 +130,10 @@ func (b *Builder) checkFile(ctx context.Context, r *report, path string) {
 	}
 	r.ok("the type of the file is %s", contentType)
 
+	if !t.Preview && !t.Thumbnail && t.Open {
+		r.note("the manifest only lets the app open this type, so previews come from the system or another app")
+		return
+	}
 	if !t.Preview && !t.Thumbnail {
 		r.note("the manifest only declares this type, so previews come from the system or another app")
 		return

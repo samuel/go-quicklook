@@ -24,7 +24,7 @@ func chooseSetting(value string) {
 	C.chooseSetting(C.CString(value)) // used until the process exits
 }
 
-// viewFiles checks the windows of two files that the app was started with, an image and one with an unknown type. Then
+// viewFiles checks the windows of the files that the app was started with, an image and two with an unknown type. Then
 // it writes a picture of the image's window to standard output, and exits. If what is "documents", then it checks the
 // windows of previews that aren't images instead.
 func viewFiles(what string) {

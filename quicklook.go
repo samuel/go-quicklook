@@ -17,7 +17,7 @@ import (
 	"image"
 )
 
-// Handler creates previews and thumbnails for a file type. Either function may be nil if it's not
+// Handler creates previews and thumbnails for a file type. A function may be nil if it's not
 // supported. Handlers are called concurrently.
 //
 // The context is canceled when the time limit is reached. The result is then ignored, but the
@@ -28,12 +28,17 @@ type Handler struct {
 	Preview func(context.Context, *Request) (Preview, error)
 	// Thumbnail returns an image of any size, which is scaled to fit the request.
 	Thumbnail func(context.Context, *ThumbnailRequest) (image.Image, error)
+	// Match returns whether Preview supports a file, by looking at its contents. The app calls it for a file that the
+	// user opens if there's no handler for the type of the file. If no handler matches, the user has to choose a format.
+	// Quick Look only goes by the type.
+	Match func(context.Context, *Request) bool
 }
 
 // Request describes the file to preview.
 type Request struct {
 	Path string
-	// ContentType is the uniform type identifier that the handler was registered with.
+	// ContentType is the uniform type identifier that the handler was registered with, also if the file has
+	// another one.
 	ContentType string
 }
 

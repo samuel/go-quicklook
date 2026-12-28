@@ -21,6 +21,13 @@
       "declare": "none",
       "preview": true,
       "thumbnail": false
+    },
+    {
+      "id": "com.example.opened",
+      "declare": "none",
+      "preview": false,
+      "thumbnail": false,
+      "open": true
     }
   ]
 }

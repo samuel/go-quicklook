@@ -40,6 +40,10 @@ func main() {
 		viewFiles(os.Args[2])
 	}
 	quicklook.Handle("com.descolada.goql-test.file", quicklook.Handler{
+		Match: func(_ context.Context, req *quicklook.Request) bool {
+			r, err := parse(req.Path)
+			return err == nil && r.Action == "image"
+		},
 		Preview: func(ctx context.Context, req *quicklook.Request) (quicklook.Preview, error) {
 			r, err := parse(req.Path)
 			if err != nil {

@@ -227,12 +227,16 @@ func TestQuickLook(t *testing.T) {
 		if err := app.ChangeSetting(t.Context(), "background", "none"); err != nil {
 			t.Fatal(err)
 		}
-		unknown := newFile(t, "small")
-		renamed := strings.TrimSuffix(unknown, ".goqltest") + ".goqlunknown"
-		if err := os.Rename(unknown, renamed); err != nil {
-			t.Fatal(err)
+		unknown := func(action string) string {
+			path := newFile(t, action)
+			renamed := strings.TrimSuffix(path, ".goqltest") + ".goqlunknown"
+			if err := os.Rename(path, renamed); err != nil {
+				t.Fatal(err)
+			}
+			return renamed
 		}
-		picture := openApp(t, "viewer.png", "-a", app.Path, newFile(t, "image"), renamed, "--args", "-view", "files")
+		picture := openApp(t, "viewer.png", "-a", app.Path, newFile(t, "image"), unknown("small"), unknown("image"),
+			"--args", "-view", "files")
 		checkImagePreview(t, picture, color.Black)
 
 		args := []string{"-a", app.Path}

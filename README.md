@@ -140,8 +140,8 @@ To publish an app, push its module and tag a version. The `go.mod` file can't ha
 
 The app also opens files itself, with the same handlers. This is useful for zooming, and for files that Quick
 Look doesn't pass to the extension because macOS gives them another type. Open the app from `~/Applications`
-and drop a file on its window, or choose File > Open. If the app doesn't know the type of the file, choose a
-format at the top of the window.
+and drop a file on its window, or choose File > Open. If the app doesn't know the type of the file, it goes by the
+contents, for handlers that have a `Match` function. Otherwise choose a format at the top of the window.
 
 Zoom with the buttons or the View menu, and images, text, and PDFs also with a trackpad. At the actual size, an
 image has one point for each pixel, and larger pixels stay sharp. JavaScript is off in HTML, as in Quick Look. Links
@@ -149,7 +149,17 @@ to web pages open in the browser.
 
 For types that conform to `public.image`, Finder also has the app in its "Open With" menu. It becomes the
 default app for a type if no other app supports exactly that type. Other types aren't in the menu, so that the
-app doesn't replace a text editor.
+app doesn't replace a text editor. Add them with `open` in [`quicklook.json`](#quicklookjson). This also works for a
+type of Apple's that Quick Look shouldn't use the extension for. For example, macOS considers every `.bin` file to be a
+MacBinary archive, but some have text art. The app opens the ones that a handler recognizes:
+
+```go
+quicklook.Handle("com.example.textart", quicklook.Handler{Preview: preview, Match: isTextArt})
+```
+
+```json
+{ "id": "com.apple.macbinary-archive", "declare": "none", "preview": false, "thumbnail": false, "open": true }
+```
 
 ## Settings
 
@@ -201,13 +211,13 @@ Settings don't change thumbnails. `enlarge` doesn't change files opened in the a
 
 - `exported` for a format that you created
 - `imported` for a format that someone else created
-- `none` for a type that macOS or another app already declares. Only `id`, `preview`, and `thumbnail`
+- `none` for a type that macOS or another app already declares. Only `id`, `preview`, `thumbnail`, and `open`
   are used.
 
 If both `preview` and `thumbnail` are false then the type is only declared. That's enough for macOS to
 preview text formats that conform to a type such as `public.source-code`.
 
-Optional fields are `mimeTypes` and `referenceURL` for a type, and `minimumOS` (15.0 by default) and
+Optional fields are `mimeTypes`, `referenceURL`, and `open` ([for "Open With"](#opening-files-in-the-app)) for a type, and `minimumOS` (15.0 by default) and
 `copyright` for the app.
 
 ## Logs

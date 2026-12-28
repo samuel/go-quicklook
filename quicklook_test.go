@@ -354,6 +354,26 @@ func TestNotSupported(t *testing.T) {
 	}
 }
 
+func TestMatch(t *testing.T) {
+	r := newRegistry()
+	preview := func(context.Context, *Request) (Preview, error) { return nil, nil }
+	r.handle("a.unsure", Handler{Preview: preview})
+	r.handle("b.panics", Handler{Preview: preview, Match: func(context.Context, *Request) bool { panic("test") }})
+	r.handle("c.match", Handler{Preview: preview, Match: func(_ context.Context, req *Request) bool {
+		b, err := os.ReadFile(req.Path)
+		return err == nil && string(b) == "c" && req.ContentType == "c.match"
+	}})
+	for content, want := range map[string]string{"c": "c.match", "x": ""} {
+		path := filepath.Join(t.TempDir(), "file")
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.match(t.Context(), path); got != want {
+			t.Errorf("%q: got %q, want %q", content, got, want)
+		}
+	}
+}
+
 func TestReduce(t *testing.T) {
 	// The bounds don't start at zero and aren't a multiple of the factor.
 	m := image.NewNRGBA(image.Rect(10, 20, 15, 23))

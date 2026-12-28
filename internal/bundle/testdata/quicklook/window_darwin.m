@@ -138,10 +138,13 @@ static void checkZoom(NSString *title, SEL action, CGFloat want) {
 }
 
 void viewFiles(void) {
-    NSString *image = @"image.goqltest", *unknown = @"small.goqlunknown";
+    NSString *image = @"image.goqltest", *unknown = @"small.goqlunknown", *matched = @"image.goqlunknown";
     inBackground(^{
         waitFor("the image", ^{
             return (BOOL)(shownImage(image) != nil);
+        });
+        waitFor("the image recognized by its contents", ^{
+            return (BOOL)(shownImage(matched) != nil);
         });
         waitFor("the window of a file with an unknown type", ^{
             return (BOOL)(findWindow(unknown) != nil);

@@ -215,6 +215,9 @@ func gqlOpen(contentType, path *C.char) C.gql_reply {
 	return replyWith(app.Open, contentType, path)
 }
 
+//export gqlMatch
+func gqlMatch(path *C.char) *C.char { return C.CString(app.Match(C.GoString(path))) }
+
 func replyWith(open func(contentType, path string) (*Reply, error), contentType, path *C.char) C.gql_reply {
 	return reply(func(p *pinned) (C.gql_reply, error) {
 		r, err := open(C.GoString(contentType), C.GoString(path))

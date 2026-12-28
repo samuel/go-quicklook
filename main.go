@@ -133,6 +133,9 @@ func (a app) ChangeSetting(name, value string) error {
 	return settings.Change(a.settingsDir, name, value)
 }
 
+// Match returns the type to open a file as, or an empty string if no handler recognizes it.
+func (a app) Match(path string) string { return a.match(context.Background(), path) }
+
 // Open returns what to show for a file.
 func (a app) Open(contentType, path string) (*shim.Reply, error) {
 	// The window can zoom, and keeps enlarged pixels sharp.

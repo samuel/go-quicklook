@@ -111,7 +111,9 @@ func (b *Builder) Summary(ctx context.Context, w io.Writer) error {
 		if t.Thumbnail {
 			kinds = append(kinds, "thumbnails")
 		}
-		if len(kinds) == 0 {
+		if len(kinds) == 0 && t.Open {
+			kinds = append(kinds, "opened in the app only")
+		} else if len(kinds) == 0 {
 			kinds = append(kinds, "declared only")
 		}
 		fmt.Fprintf(&s, "  %s: %s\n", printable(t.displayName()), strings.Join(kinds, " and "))

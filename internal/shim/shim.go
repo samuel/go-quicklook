@@ -48,6 +48,9 @@ type App interface {
 	// result has to have the same settings each time.
 	Settings() []AppSetting
 	ChangeSetting(name, value string) error
+	// Match returns the type to open a file as, going by its contents, or an empty string. It's called if the type of
+	// the file isn't one of those that were passed to ShowApp.
+	Match(path string) string
 	// Open returns what to show for a file. The type is one of those that were passed to ShowApp, and may not be the
 	// type of the file.
 	Open(contentType, path string) (*Reply, error)
