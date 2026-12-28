@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -138,5 +141,50 @@ func TestInvalidSettings(t *testing.T) {
 			}()
 			fn(newRegistry())
 		})
+	}
+}
+
+func TestOpenSettings(t *testing.T) {
+	path := writeFile(t, "a", nil)
+	r := newRegistry()
+	r.enlargeImages(EnlargeAuto)
+	r.imageBackground(BackgroundWhite)
+	width := r.choice("width", "Width", "4", []string{"2", "4"})
+	r.switchSetting("unused", "Unused", false)
+	r.loadSettings = func() (map[string]string, error) { return map[string]string{"background": "black"}, nil }
+	r.handle("opaque", Handler{Preview: func(context.Context, *Request) (Preview, error) {
+		return &ImagePreview{Image: image.NewGray(image.Rect(0, 0, 3, 3))}, nil
+	}})
+	r.handle("transparent", Handler{Preview: func(ctx context.Context, _ *Request) (Preview, error) {
+		n, err := strconv.Atoi(width.Value(ctx))
+		return &ImagePreview{Image: image.NewRGBA(image.Rect(0, 0, n, 1))}, err
+	}})
+	r.handle("error", Handler{Preview: func(ctx context.Context, _ *Request) (Preview, error) {
+		return nil, errors.New("width " + width.Value(ctx))
+	}})
+	for _, tc := range []struct {
+		contentType string
+		chosen      map[string]string
+		want        string // the size of the image or the error, and the settings
+	}{
+		{"opaque", nil, "3"},
+		{"transparent", nil, "4 width=4 background=black"},
+		{"transparent", map[string]string{"width": "2"}, "2 width=2 background=black"},
+		{"transparent", map[string]string{"background": "none"}, "4 width=4 background=none"},
+		{"error", map[string]string{"width": "2"}, "width 2 width=2"},
+	} {
+		reply, used, err := app{registry: r}.Open(tc.contentType, path, tc.chosen)
+		var got string
+		if err != nil {
+			got = err.Error()
+		} else {
+			got = strconv.Itoa(reply.Image.Width)
+		}
+		for _, s := range slices.Backward(used) {
+			got += " " + s.Name + "=" + s.Value
+		}
+		if got != tc.want {
+			t.Errorf("%s with %v: got %q, want %q", tc.contentType, tc.chosen, got, tc.want)
+		}
 	}
 }

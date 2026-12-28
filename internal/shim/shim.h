@@ -23,7 +23,8 @@ typedef struct {
 } gql_attachment;
 
 typedef struct {
-    char *error; // nothing else is set if this isn't NULL
+    char *error;    // nothing except the settings is set if this isn't NULL
+    char *settings; // from gqlOpen, a JSON array of the settings that made a difference
     uintptr_t handle;
     char *title;
     gql_image image;

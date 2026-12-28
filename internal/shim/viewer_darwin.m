@@ -62,6 +62,10 @@ static NSToolbarItemIdentifier const openAsItem = @"openAs", zoomItem = @"zoom";
 @property NSProgressIndicator *progress;
 @property NSPopUpButton *typeMenu;
 @property NSSegmentedControl *zoomControl;
+@property NSArray<NSDictionary *> *settings;                   // the ones that make a difference for the file
+@property NSMutableDictionary<NSString *, NSString *> *chosen; // values for this window, by the name of the setting
+@property NSArray<NSButton *> *settingControls;                // one for each of the settings
+@property NSTitlebarAccessoryViewController *settingsBar;      // nil without settings
 @property NSInteger request;
 @property BOOL fits; // the content fits the window, also after it's resized
 @end
@@ -71,6 +75,7 @@ static NSToolbarItemIdentifier const openAsItem = @"openAs", zoomItem = @"zoom";
     if ((self = [super init])) {
         _url = url;
         _types = types;
+        _chosen = [NSMutableDictionary dictionary];
         NSString *type = contentTypeOf(url, types);
         _type = [types containsObject:type] ? type : nil;
         [self makeWindow];
@@ -181,6 +186,63 @@ static NSToolbarItemIdentifier const openAsItem = @"openAs", zoomItem = @"zoom";
     [self load];
 }
 
+// showSettings has controls below the toolbar for the settings that make a difference for the file. They only change
+// this window.
+- (void)showSettings:(NSArray<NSDictionary *> *)settings {
+    BOOL same = [[self.settings valueForKey:@"name"] isEqual:[settings valueForKey:@"name"]];
+    self.settings = settings;
+    if (same) {
+        [self.settingControls enumerateObjectsUsingBlock:^(NSButton *control, NSUInteger i, BOOL *stop) {
+            showSetting(settings[i], control);
+        }];
+        return;
+    }
+    [self.settingsBar removeFromParentViewController];
+    self.settingsBar = nil;
+    self.settingControls = nil;
+    if (settings.count == 0) {
+        return;
+    }
+    NSMutableArray<NSButton *> *controls = [NSMutableArray array];
+    NSStackView *bar = [NSStackView new];
+    bar.edgeInsets = NSEdgeInsetsMake(4, 12, 6, 12);
+    bar.spacing = 16;
+    bar.distribution = NSStackViewDistributionGravityAreas;
+    // The last controls are hidden if the window is too narrow.
+    [bar setClippingResistancePriority:NSLayoutPriorityDefaultLow
+                        forOrientation:NSLayoutConstraintOrientationHorizontal];
+    for (NSDictionary *setting in settings) {
+        NSButton *control = makeSettingControl(setting, self, @selector(changeSetting:));
+        control.controlSize = NSControlSizeSmall;
+        control.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+        control.tag = controls.count;
+        [controls addObject:control];
+        NSView *view = control;
+        if (![setting[@"switch"] boolValue]) {
+            NSTextField *label = [NSTextField labelWithString:[setting[@"description"] stringByAppendingString:@":"]];
+            label.font = control.font;
+            NSStackView *pair = [NSStackView stackViewWithViews:@[ label, control ]];
+            pair.alignment = NSLayoutAttributeFirstBaseline;
+            pair.spacing = 4;
+            [pair setHuggingPriority:NSLayoutPriorityRequired
+                      forOrientation:NSLayoutConstraintOrientationHorizontal];
+            view = pair;
+        }
+        [bar addView:view inGravity:NSStackViewGravityLeading];
+        [bar setVisibilityPriority:NSStackViewVisibilityPriorityMustHold - controls.count forView:view];
+    }
+    bar.frame = (NSRect){NSZeroPoint, bar.fittingSize};
+    self.settingControls = controls;
+    self.settingsBar = [NSTitlebarAccessoryViewController new];
+    self.settingsBar.view = bar;
+    self.settingsBar.layoutAttribute = NSLayoutAttributeBottom;
+    [self.window addTitlebarAccessoryViewController:self.settingsBar];
+}
+- (void)changeSetting:(NSButton *)control {
+    self.chosen[self.settings[control.tag][@"name"]] = chosenValue(control);
+    [self load];
+}
+
 - (void)load {
     NSInteger request = ++self.request;
     // A window that opens right away would change its size soon after for most images.
@@ -196,8 +258,14 @@ static NSToolbarItemIdentifier const openAsItem = @"openAs", zoomItem = @"zoom";
     }
     NSString *type = self.type;
     NSURL *url = self.url;
+    NSData *json = [NSJSONSerialization dataWithJSONObject:self.chosen options:0 error:NULL];
+    NSString *chosen = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        gql_reply r = gqlOpen((char *)type.UTF8String, (char *)url.fileSystemRepresentation);
+        gql_reply r = gqlOpen((char *)type.UTF8String, (char *)url.fileSystemRepresentation, (char *)chosen.UTF8String);
+        NSArray *settings =
+            [NSJSONSerialization JSONObjectWithData:[takeString(r.settings) dataUsingEncoding:NSUTF8StringEncoding]
+                                            options:0
+                                              error:NULL];
         NSString *error = takeString(r.error);
         GQLReply *reply = error == nil ? makeReply(r) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -205,6 +273,7 @@ static NSToolbarItemIdentifier const openAsItem = @"openAs", zoomItem = @"zoom";
                 return;
             }
             self.request++; // the window doesn't have to show progress anymore
+            [self showSettings:settings];
             NSString *problem = error;
             GQLContent *content = reply == nil ? nil : makeContent(reply, &problem);
             if (content == nil) {

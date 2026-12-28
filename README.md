@@ -147,6 +147,10 @@ Zoom with the buttons or the View menu, and images, text, and PDFs also with a t
 image has one point for each pixel, and larger pixels stay sharp. JavaScript is off in HTML, as in Quick Look. Links
 to web pages open in the browser.
 
+Below the toolbar are the [settings](#settings) that make a difference for the file. A change there only applies to that
+window, and isn't saved. Handlers don't have to do anything for this: the app shows a setting if the handler calls its
+`Value` method for the file.
+
 For types that conform to `public.image`, Finder also has the app in its "Open With" menu. It becomes the
 default app for a type if no other app supports exactly that type. Other types aren't in the menu, so that the
 app doesn't replace a text editor. Add them with `open` in [`quicklook.json`](#quicklookjson). This also works for a
@@ -170,8 +174,9 @@ goql settings RetroLook              # show the settings
 goql settings RetroLook enlarge 4x   # change one
 ```
 
-A change applies to files that are open in the app, and to the next preview in Quick Look. The settings are in `~/Library/Application Support/goql`, and
-`goql uninstall` removes them. The values of a switch are `on` and `off`.
+A change applies to the next preview in Quick Look, and to files that are open in the app, except for values that were
+chosen in the window of a file. The settings are in `~/Library/Application Support/goql`, and `goql uninstall` removes
+them. The values of a switch are `on` and `off`.
 
 Apps have their own settings, and these from the library if they call `EnlargeImages` or `ImageBackground`:
 

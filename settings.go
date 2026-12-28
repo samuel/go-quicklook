@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"samuelks.com/quicklook/internal/settings"
@@ -16,7 +17,35 @@ import (
 type (
 	settingsKey       struct{} // the values for a running handler, by name
 	chosenSettingsKey struct{} // values that replace the ones that the user chose, by name
+	usedSettingsKey   struct{} // *usedSettings, if the caller needs them
 )
+
+// usedSettings records which settings affected a preview.
+type usedSettings struct {
+	mu    sync.Mutex
+	names map[string]bool
+}
+
+func (u *usedSettings) add(name string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.names == nil {
+		u.names = make(map[string]bool)
+	}
+	u.names[name] = true
+}
+
+func (u *usedSettings) has(name string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.names[name]
+}
+
+func recordSetting(ctx context.Context, name string) {
+	if used, ok := ctx.Value(usedSettingsKey{}).(*usedSettings); ok {
+		used.add(name)
+	}
+}
 
 // Choice is a setting with a list of values. Create it with [ChoiceSetting].
 type Choice struct {
@@ -46,6 +75,9 @@ func (r *registry) choice(name, description, initial string, values []string) *C
 // Value returns the current value. The context is the one that was passed to the handler. The value stays the same
 // while a handler runs. It's always the default in a thumbnail handler, because macOS keeps thumbnails and wouldn't
 // ask for new ones after a change.
+//
+// When the app shows a file, its window has controls for the settings that the handler got the value of. So only call
+// Value if the setting makes a difference for the file.
 func (c *Choice) Value(ctx context.Context) string { return settingValue(ctx, &c.setting) }
 
 // With returns a context for [Render] that has a value for the setting, which is useful for tests. It panics if the
@@ -99,6 +131,7 @@ func switchValue(on bool) string {
 }
 
 func settingValue(ctx context.Context, s *settings.Setting) string {
+	recordSetting(ctx, s.Name)
 	values, _ := ctx.Value(settingsKey{}).(map[string]string)
 	return s.Value(values)
 }

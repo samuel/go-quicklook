@@ -222,6 +222,46 @@ static NSString *describe(NSWindow *window) {
     return nil;
 }
 
+// settingControls returns the controls for settings in the window of a file.
+static NSArray<NSButton *> *settingControls(NSString *title) {
+    NSView *bar = findWindow(title).titlebarAccessoryViewControllers.firstObject.view;
+    return bar == nil ? @[] : findViews(bar, NSButton.class);
+}
+
+// chooseInWindow changes settings for a single window.
+static void chooseInWindow(void) {
+    NSString *title = @"settings.goqltest";
+    onMain(^{
+        if (settingControls(@"text.goqltest").count != 0) {
+            fail("has settings that make no difference for the file\n");
+        }
+        NSArray<NSButton *> *controls = settingControls(title);
+        if (controls.count != 2) {
+            fail("the window has %d settings instead of 2\n", (int)controls.count);
+        }
+        NSPopUpButton *palette = (NSPopUpButton *)controls[0];
+        [palette selectItemWithTitle:@"Amiga"];
+        [palette sendAction:palette.action to:palette.target];
+        [controls[1] performClick:nil];
+    });
+    waitFor("the settings of the window", ^{
+        return [describe(findWindow(title)) isEqual:@"text palette Amiga, grid true"];
+    });
+    // The window keeps its value after the default changes.
+    onMain(^{
+        changeFile("palette", "gray");
+        returnToApp();
+    });
+    usleep(500000);
+    onMain(^{
+        NSString *got = describe(findWindow(title));
+        if (![got isEqual:@"text palette Amiga, grid true"] ||
+            ![((NSPopUpButton *)settingControls(title)[0]).titleOfSelectedItem isEqual:@"Amiga"]) {
+            fail("after changing the default, the window shows %s\n", got.UTF8String);
+        }
+    });
+}
+
 void viewDocuments(void) {
     NSDictionary<NSString *, NSString *> *want = @{
         @"text" : @"text plain \u00fcnicode",
@@ -229,6 +269,7 @@ void viewDocuments(void) {
         @"file" : @"text a file",
         @"html" : @"html a page 64 32",
         @"pdf" : @"pdf 1",
+        @"settings" : @"text palette VGA, grid false",
         @"audio" : @"quicklook",
         @"invalid" : @"message The file can't be shown as \u201cgoql test file\u201d.\n\n"
                      @"the preview is an invalid or unsupported \u201cPDF document\u201d",
@@ -256,6 +297,7 @@ void viewDocuments(void) {
                           [((WebView *)findViews(findWindow(@"html.goqltest").contentView, WebView.class).firstObject)
                                   .mainFrameDocument.documentElement.style.cssText containsString:@"1.25"]);
         });
+        chooseInWindow();
         onMain(^{
             writePictureAndExit(findWindow(@"html.goqltest").contentView);
         });

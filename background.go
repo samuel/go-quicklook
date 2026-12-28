@@ -46,12 +46,17 @@ var checkerColors = [2]color.RGBA{{R: 255, G: 255, B: 255, A: 255}, {R: 204, G: 
 // so their squares are larger.
 func checkerSize(width, height int) int { return max(8, max(width, height)/80) }
 
+func opaque(m image.Image) bool {
+	o, ok := m.(interface{ Opaque() bool })
+	return ok && o.Opaque()
+}
+
 // draw returns the image in front of the background. It doesn't modify the image.
 func (b Background) draw(m image.Image) image.Image {
 	if b == BackgroundNone || b == "" {
 		return m
 	}
-	if o, ok := m.(interface{ Opaque() bool }); ok && o.Opaque() {
+	if opaque(m) {
 		return m
 	}
 	bounds := m.Bounds()

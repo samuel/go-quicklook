@@ -52,8 +52,9 @@ type App interface {
 	// the file isn't one of those that were passed to ShowApp.
 	Match(path string) string
 	// Open returns what to show for a file. The type is one of those that were passed to ShowApp, and may not be the
-	// type of the file.
-	Open(contentType, path string) (*Reply, error)
+	// type of the file. The values in chosen replace the ones of the settings with these names. It also returns the
+	// settings that made a difference for the file, even if there's an error.
+	Open(contentType, path string, chosen map[string]string) (*Reply, []AppSetting, error)
 }
 
 // AppSetting is a setting to show in the app's window.

@@ -11,6 +11,38 @@ static NSString *title(NSString *value) {
     return [value stringByReplacingCharactersInRange:first withString:[value substringWithRange:first].uppercaseString];
 }
 
+NSButton *makeSettingControl(NSDictionary *setting, id target, SEL action) {
+    NSButton *control;
+    if ([setting[@"switch"] boolValue]) {
+        control = [NSButton checkboxWithTitle:setting[@"description"] target:target action:action];
+    } else {
+        NSPopUpButton *menu = [NSPopUpButton new];
+        for (NSString *value in setting[@"values"]) {
+            // The menu allows equal titles, unlike the methods of the button.
+            [menu.menu addItemWithTitle:title(value) action:NULL keyEquivalent:@""].representedObject = value;
+        }
+        menu.target = target;
+        menu.action = action;
+        menu.accessibilityLabel = setting[@"description"];
+        control = menu;
+    }
+    showSetting(setting, control);
+    return control;
+}
+
+void showSetting(NSDictionary *setting, NSButton *control) {
+    if ([control isKindOfClass:NSPopUpButton.class]) {
+        [(NSPopUpButton *)control selectItemAtIndex:[setting[@"values"] indexOfObject:setting[@"value"]]];
+    } else {
+        control.state = [setting[@"value"] isEqual:@"on"] ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+}
+
+NSString *chosenValue(NSButton *control) {
+    return [control isKindOfClass:NSPopUpButton.class] ? ((NSPopUpButton *)control).selectedItem.representedObject
+                                                       : (control.state == NSControlStateValueOn ? @"on" : @"off");
+}
+
 // GQLSettings has the controls for the app's settings. Each one is a dictionary with the fields of AppSetting.
 @interface GQLSettings : NSObject
 @property NSArray<NSMutableDictionary *> *settings;
@@ -37,7 +69,7 @@ static NSString *title(NSString *value) {
     NSArray *previous = self.settings;
     self.settings = [NSJSONSerialization JSONObjectWithData:json options:NSJSONReadingMutableContainers error:NULL];
     for (NSButton *button in self.buttons) {
-        [self show:self.settings[button.tag] in:button];
+        showSetting(self.settings[button.tag], button);
     }
     if (previous != nil && ![previous isEqual:self.settings]) {
         self.onChange();
@@ -47,25 +79,12 @@ static NSString *title(NSString *value) {
     NSGridView *grid = [NSGridView gridViewWithNumberOfColumns:2 rows:0];
     grid.rowAlignment = NSGridRowAlignmentFirstBaseline;
     [self.settings enumerateObjectsUsingBlock:^(NSDictionary *setting, NSUInteger i, BOOL *stop) {
-        NSButton *button;
-        NSView *label = NSGridCell.emptyContentView;
-        if ([setting[@"switch"] boolValue]) {
-            button = [NSButton checkboxWithTitle:setting[@"description"] target:self action:@selector(change:)];
-        } else {
-            NSPopUpButton *popUp = [NSPopUpButton new];
-            for (NSString *value in setting[@"values"]) {
-                // The menu allows equal titles, unlike the methods of the button.
-                [popUp.menu addItemWithTitle:title(value) action:NULL keyEquivalent:@""].representedObject = value;
-            }
-            popUp.target = self;
-            popUp.action = @selector(change:);
-            popUp.accessibilityLabel = setting[@"description"];
-            button = popUp;
-            label = [NSTextField labelWithString:[setting[@"description"] stringByAppendingString:@":"]];
-        }
+        NSButton *button = makeSettingControl(setting, self, @selector(change:));
+        NSView *label = [setting[@"switch"] boolValue]
+                            ? NSGridCell.emptyContentView
+                            : [NSTextField labelWithString:[setting[@"description"] stringByAppendingString:@":"]];
         button.tag = i;
         [self.buttons addObject:button];
-        [self show:setting in:button];
         [grid addRowWithViews:@[ label, button ]];
     }];
     // Without labels, the empty column would indent the checkboxes.
@@ -79,25 +98,16 @@ static NSString *title(NSString *value) {
     stack.alignment = NSLayoutAttributeLeading;
     return stack;
 }
-- (void)show:(NSDictionary *)setting in:(NSButton *)button {
-    if ([button isKindOfClass:NSPopUpButton.class]) {
-        [(NSPopUpButton *)button selectItemAtIndex:[setting[@"values"] indexOfObject:setting[@"value"]]];
-    } else {
-        button.state = [setting[@"value"] isEqual:@"on"] ? NSControlStateValueOn : NSControlStateValueOff;
-    }
-}
 - (void)change:(NSButton *)button {
     NSMutableDictionary *setting = self.settings[button.tag];
-    NSString *value = [button isKindOfClass:NSPopUpButton.class]
-                          ? ((NSPopUpButton *)button).selectedItem.representedObject
-                          : (button.state == NSControlStateValueOn ? @"on" : @"off");
+    NSString *value = chosenValue(button);
     NSString *error = takeString(gqlChangeSetting((char *)[setting[@"name"] UTF8String], (char *)value.UTF8String));
     if (error == nil) {
         setting[@"value"] = value;
         self.onChange();
         return;
     }
-    [self show:setting in:button];
+    showSetting(setting, button);
     NSAlert *alert = [NSAlert new];
     alert.messageText = @"The setting couldn't be saved";
     alert.informativeText = error;

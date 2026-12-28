@@ -141,8 +141,10 @@ func ShowApp(a App, contentTypes []string) {
 // gqlSettings returns a JSON array of AppSetting.
 //
 //export gqlSettings
-func gqlSettings() *C.char {
-	b, err := json.Marshal(app.Settings())
+func gqlSettings() *C.char { return settingsJSON(app.Settings()) }
+
+func settingsJSON(settings []AppSetting) *C.char {
+	b, err := json.Marshal(settings)
 	if err != nil {
 		panic(err) // the type always has a JSON encoding
 	}
@@ -210,9 +212,22 @@ func gqlPreview(contentType, path *C.char) C.gql_reply {
 	return replyWith(provider.Preview, contentType, path)
 }
 
+// gqlOpen opens a file with a JSON object of the values that the user chose for it.
+//
 //export gqlOpen
-func gqlOpen(contentType, path *C.char) C.gql_reply {
-	return replyWith(app.Open, contentType, path)
+func gqlOpen(contentType, path, chosen *C.char) C.gql_reply {
+	settings := []AppSetting{}
+	out := replyWith(func(contentType, path string) (*Reply, error) {
+		var values map[string]string
+		if err := json.Unmarshal([]byte(C.GoString(chosen)), &values); err != nil {
+			return nil, err
+		}
+		r, used, err := app.Open(contentType, path, values)
+		settings = used
+		return r, err
+	}, contentType, path)
+	out.settings = settingsJSON(settings)
+	return out
 }
 
 //export gqlMatch

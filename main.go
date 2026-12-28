@@ -116,11 +116,17 @@ func showApp(r *registry, id string) {
 }
 
 func (a app) Settings() []shim.AppSetting {
-	values := a.settingValues(context.Background())
-	list := make([]shim.AppSetting, len(a.settings))
-	for i, s := range a.settings {
-		list[i] = shim.AppSetting{
-			Name: s.Name, Description: s.Description, Value: values[s.Name], Values: s.Values, Switch: s.Switch,
+	return a.appSettings(context.Background(), func(string) bool { return true })
+}
+
+func (a app) appSettings(ctx context.Context, include func(name string) bool) []shim.AppSetting {
+	values := a.settingValues(ctx)
+	list := make([]shim.AppSetting, 0, len(a.settings))
+	for _, s := range a.settings {
+		if include(s.Name) {
+			list = append(list, shim.AppSetting{
+				Name: s.Name, Description: s.Description, Value: values[s.Name], Values: s.Values, Switch: s.Switch,
+			})
 		}
 	}
 	return list
@@ -136,10 +142,22 @@ func (a app) ChangeSetting(name, value string) error {
 // Match returns the type to open a file as, or an empty string if no handler recognizes it.
 func (a app) Match(path string) string { return a.match(context.Background(), path) }
 
-// Open returns what to show for a file.
-func (a app) Open(contentType, path string) (*shim.Reply, error) {
+// Open returns what to show for a file, and the settings that made a difference, also after an error. The values in
+// chosen replace the ones of the settings with these names.
+func (a app) Open(contentType, path string, chosen map[string]string) (*shim.Reply, []shim.AppSetting, error) {
+	values := maps.Clone(chosen)
+	if values == nil {
+		values = make(map[string]string)
+	}
 	// The window can zoom, and keeps enlarged pixels sharp.
-	ctx := context.WithValue(context.Background(), chosenSettingsKey{}, map[string]string{enlargeSetting: string(EnlargeOff)})
+	values[enlargeSetting] = string(EnlargeOff)
+	var used usedSettings
+	ctx := context.WithValue(context.Background(), chosenSettingsKey{}, values)
+	reply, err := a.open(context.WithValue(ctx, usedSettingsKey{}, &used), contentType, path)
+	return reply, a.appSettings(ctx, used.has), err
+}
+
+func (a app) open(ctx context.Context, contentType, path string) (*shim.Reply, error) {
 	preview, err := a.preview(ctx, &Request{Path: path, ContentType: contentType})
 	if err != nil {
 		slog.Error("Opening a file failed", "contentType", contentType, "err", err)
