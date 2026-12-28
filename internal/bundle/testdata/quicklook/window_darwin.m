@@ -306,8 +306,13 @@ void viewDocuments(void) {
                                   .mainFrameDocument.documentElement.style.cssText containsString:@"1.25"]);
         });
         chooseInWindow();
-        onMain(^{
-            writePictureAndExit(findWindow(@"html.goqltest").contentView);
+        // Every window opens its file again after the settings change, and the page is blank until it has loaded.
+        waitFor("the page", ^{
+            NSWindow *window = findWindow(@"html.goqltest");
+            if ([describe(window) isEqual:want[@"html"]]) {
+                writePictureAndExit(window.contentView);
+            }
+            return NO;
         });
     });
 }
