@@ -27,7 +27,7 @@ const (
 const enlargeSetting = "enlarge"
 
 // EnlargeImages lets the user choose how previews enlarge small images, in the app's window or with "goql settings".
-// It applies to every [ImagePreview], but not to thumbnails. It's meant for formats with pixel art, since photos
+// It applies to every [ImagePreview], but not to thumbnails or files opened in the app, which can zoom. It's meant for formats with pixel art, since photos
 // would look blocky. Call it before [Main].
 func EnlargeImages(initial Enlarge) {
 	defaultRegistry.enlargeImages(initial)
@@ -36,7 +36,7 @@ func EnlargeImages(initial Enlarge) {
 func (r *registry) enlargeImages(initial Enlarge) {
 	r.addSetting(settings.Setting{
 		Name:        enlargeSetting,
-		Description: "Enlarge small images",
+		Description: "Enlarge small images in Quick Look",
 		Default:     string(initial),
 		Values: []string{
 			string(EnlargeOff), string(EnlargeAuto), string(Enlarge2x), string(Enlarge4x), string(Enlarge8x),

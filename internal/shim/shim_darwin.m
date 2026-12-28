@@ -1,6 +1,5 @@
 //go:build darwin && cgo
 
-#import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 #import <QuickLookThumbnailing/QuickLookThumbnailing.h>
@@ -8,7 +7,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <crt_externs.h>
 #include <os/log.h>
-#include "_cgo_export.h"
+#import "objc_darwin.h"
 
 extern int NSExtensionMain(int argc, char *argv[]);
 
@@ -47,7 +46,7 @@ gql_bytes gqlSRGBProfile(void) {
     return (gql_bytes){data, profile.length};
 }
 
-static NSString *takeString(char *s) {
+NSString *takeString(char *s) {
     if (s == NULL) {
         return nil;
     }
@@ -98,144 +97,6 @@ char *gqlTypeInfo(const char *identifier) {
     }
 }
 
-// title returns a value to show in a menu. A value that's all lowercase starts with a capital letter.
-static NSString *title(NSString *value) {
-    if (value.length == 0 || ![value isEqualToString:value.lowercaseString]) {
-        return value;
-    }
-    NSRange first = [value rangeOfComposedCharacterSequenceAtIndex:0];
-    return [value stringByReplacingCharactersInRange:first withString:[value substringWithRange:first].uppercaseString];
-}
-
-// GQLSettings has the controls for the app's settings. Each one is a dictionary with the fields of AppSetting.
-@interface GQLSettings : NSObject
-@property NSArray<NSMutableDictionary *> *settings;
-@property NSMutableArray<NSButton *> *buttons; // one for each setting
-@end
-
-@implementation GQLSettings
-- (instancetype)init {
-    if ((self = [super init])) {
-        _buttons = [NSMutableArray array];
-        [self load];
-        // goql can change the settings while the user is in another app.
-        [NSNotificationCenter.defaultCenter addObserver:self
-                                               selector:@selector(load)
-                                                   name:NSApplicationDidBecomeActiveNotification
-                                                 object:nil];
-    }
-    return self;
-}
-// load reads the current values and shows them in the controls.
-- (void)load {
-    NSData *json = [takeString(gqlSettings()) dataUsingEncoding:NSUTF8StringEncoding];
-    self.settings = [NSJSONSerialization JSONObjectWithData:json options:NSJSONReadingMutableContainers error:NULL];
-    for (NSButton *button in self.buttons) {
-        [self show:self.settings[button.tag] in:button];
-    }
-}
-- (NSView *)view {
-    NSGridView *grid = [NSGridView gridViewWithNumberOfColumns:2 rows:0];
-    grid.rowAlignment = NSGridRowAlignmentFirstBaseline;
-    [self.settings enumerateObjectsUsingBlock:^(NSDictionary *setting, NSUInteger i, BOOL *stop) {
-        NSButton *button;
-        NSView *label = NSGridCell.emptyContentView;
-        if ([setting[@"switch"] boolValue]) {
-            button = [NSButton checkboxWithTitle:setting[@"description"] target:self action:@selector(change:)];
-        } else {
-            NSPopUpButton *popUp = [NSPopUpButton new];
-            for (NSString *value in setting[@"values"]) {
-                // The menu allows equal titles, unlike the methods of the button.
-                [popUp.menu addItemWithTitle:title(value) action:NULL keyEquivalent:@""].representedObject = value;
-            }
-            popUp.target = self;
-            popUp.action = @selector(change:);
-            popUp.accessibilityLabel = setting[@"description"];
-            button = popUp;
-            label = [NSTextField labelWithString:[setting[@"description"] stringByAppendingString:@":"]];
-        }
-        button.tag = i;
-        [self.buttons addObject:button];
-        [self show:setting in:button];
-        [grid addRowWithViews:@[ label, button ]];
-    }];
-    // Without labels, the empty column would indent the checkboxes.
-    [grid columnAtIndex:0].hidden =
-        [self.settings filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"switch == NO"]].count == 0;
-    NSTextField *note = [NSTextField labelWithString:@"Changes apply to the next preview."];
-    note.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
-    note.textColor = NSColor.secondaryLabelColor;
-    NSStackView *stack = [NSStackView stackViewWithViews:@[ grid, note ]];
-    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
-    stack.alignment = NSLayoutAttributeLeading;
-    stack.frame = (NSRect){NSZeroPoint, stack.fittingSize};
-    // NSAlert only aligns a view with its text if the view has no constraints of its own.
-    NSView *view = [[NSView alloc] initWithFrame:stack.frame];
-    [view addSubview:stack];
-    return view;
-}
-- (void)show:(NSDictionary *)setting in:(NSButton *)button {
-    if ([button isKindOfClass:NSPopUpButton.class]) {
-        [(NSPopUpButton *)button selectItemAtIndex:[setting[@"values"] indexOfObject:setting[@"value"]]];
-    } else {
-        button.state = [setting[@"value"] isEqual:@"on"] ? NSControlStateValueOn : NSControlStateValueOff;
-    }
-}
-- (void)change:(NSButton *)button {
-    NSMutableDictionary *setting = self.settings[button.tag];
-    NSString *value = [button isKindOfClass:NSPopUpButton.class]
-                          ? ((NSPopUpButton *)button).selectedItem.representedObject
-                          : (button.state == NSControlStateValueOn ? @"on" : @"off");
-    NSString *error = takeString(gqlChangeSetting((char *)[setting[@"name"] UTF8String], (char *)value.UTF8String));
-    if (error == nil) {
-        setting[@"value"] = value;
-        return;
-    }
-    [self show:setting in:button];
-    NSAlert *alert = [NSAlert new];
-    alert.messageText = @"The setting couldn't be saved";
-    alert.informativeText = error;
-    [alert runModal];
-}
-@end
-
-void gqlShowApp(void) {
-    @autoreleasepool {
-        NSBundle *bundle = NSBundle.mainBundle;
-        NSMutableOrderedSet<NSString *> *types = [NSMutableOrderedSet orderedSet];
-        for (NSURL *url in [NSFileManager.defaultManager contentsOfDirectoryAtURL:bundle.builtInPlugInsURL
-                                                       includingPropertiesForKeys:nil
-                                                                          options:0
-                                                                            error:NULL]) {
-            NSDictionary *extension = [NSBundle bundleWithURL:url].infoDictionary[@"NSExtension"];
-            for (NSString *identifier in extension[@"NSExtensionAttributes"][@"QLSupportedContentTypes"]) {
-                [types addObject:[UTType typeWithIdentifier:identifier].localizedDescription ?: identifier];
-            }
-        }
-
-        [NSApplication.sharedApplication setActivationPolicy:NSApplicationActivationPolicyRegular];
-        NSAlert *alert = [NSAlert new];
-        alert.messageText = bundle.infoDictionary[@"CFBundleName"] ?: @"Quick Look";
-        alert.informativeText = [NSString
-            stringWithFormat:@"This app adds Quick Look support to Finder for:\n\n%@\n\nKeep the app installed to use it. "
-                             @"If files don't show a preview, check that Quick Look is turned on for the app in "
-                             @"System Settings > General > Login Items & Extensions.",
-                             [types.array componentsJoinedByString:@"\n"]];
-        // The controls don't keep a reference to it.
-        NS_VALID_UNTIL_END_OF_SCOPE GQLSettings *controls = [GQLSettings new];
-        if (controls.settings.count != 0) {
-            alert.accessoryView = [controls view];
-        }
-        [alert addButtonWithTitle:@"Done"];
-        [alert addButtonWithTitle:@"Open System Settings"];
-        [NSApp activateIgnoringOtherApps:YES];
-        if ([alert runModal] == NSAlertSecondButtonReturn) {
-            [NSWorkspace.sharedWorkspace
-                openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.LoginItems-Settings.extension"]];
-        }
-    }
-}
-
 int gqlRun(void) {
     return NSExtensionMain(*_NSGetArgc(), *_NSGetArgv());
 }
@@ -248,11 +109,6 @@ void gqlLog(const char *message, size_t len) {
     });
     os_log(log, "%{public}.*s", (int)len, message);
 }
-
-// GQLMemory releases the memory of a reply when the last object that uses it is deallocated.
-@interface GQLMemory : NSObject
-@property(readonly) uintptr_t handle;
-@end
 
 @implementation GQLMemory
 - (instancetype)initWithHandle:(uintptr_t)handle {
@@ -283,8 +139,7 @@ static NSData *makeData(gql_bytes b, GQLMemory *memory) {
                                    }];
 }
 
-// makeImage returns a CGImage.
-static id makeImage(gql_image m, GQLMemory *memory) {
+id makeImage(gql_image m, GQLMemory *memory) {
     CGDataProviderRef provider =
         CGDataProviderCreateWithCFData((__bridge CFDataRef)makeData(m.pix, memory));
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -297,17 +152,16 @@ static id makeImage(gql_image m, GQLMemory *memory) {
     return CFBridgingRelease(image);
 }
 
-// contentTypeOf returns the supported type that the file matches.
-static NSString *contentTypeOf(NSURL *url) {
+NSString *contentTypeOf(NSURL *url, NSArray<NSString *> *supportedTypes) {
     UTType *type = nil;
     [url getResourceValue:&type forKey:NSURLContentTypeKey error:NULL];
     if (type == nil) {
         type = [UTType typeWithFilenameExtension:url.pathExtension];
     }
-    if ([supportedTypes() containsObject:type.identifier]) {
+    if ([supportedTypes containsObject:type.identifier]) {
         return type.identifier;
     }
-    for (NSString *identifier in supportedTypes()) {
+    for (NSString *identifier in supportedTypes) {
         UTType *supported = [UTType typeWithIdentifier:identifier];
         if (supported != nil && [type conformsToType:supported]) {
             return identifier;
@@ -365,7 +219,7 @@ static QLPreviewReply *makePreview(gql_reply r) {
                    completionHandler:(void (^)(QLPreviewReply *, NSError *))handler {
     NSURL *url = request.fileURL;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        gql_reply r = gqlPreview((char *)contentTypeOf(url).UTF8String, (char *)url.fileSystemRepresentation);
+        gql_reply r = gqlPreview((char *)contentTypeOf(url, supportedTypes()).UTF8String, (char *)url.fileSystemRepresentation);
         if (r.error != NULL) {
             handler(nil, makeError(takeString(r.error)));
             return;
@@ -386,7 +240,7 @@ static QLPreviewReply *makePreview(gql_reply r) {
     CGSize max = request.maximumSize;
     CGFloat backing = request.scale;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        gql_reply r = gqlThumbnail((char *)contentTypeOf(url).UTF8String, (char *)url.fileSystemRepresentation,
+        gql_reply r = gqlThumbnail((char *)contentTypeOf(url, supportedTypes()).UTF8String, (char *)url.fileSystemRepresentation,
                                    (int)ceil(max.width * backing), (int)ceil(max.height * backing));
         if (r.error != NULL) {
             handler(nil, makeError(takeString(r.error)));

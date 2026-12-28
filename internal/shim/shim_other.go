@@ -20,9 +20,10 @@ func Run(Provider) int { panic("shim: not supported on this platform") }
 func AppID() string { return "" }
 
 // ShowApp is only supported on macOS with cgo.
-func ShowApp(func() []AppSetting, func(name, value string) error) {
-	panic("shim: not supported on this platform")
-}
+func ShowApp(App, []string) { panic("shim: not supported on this platform") }
+
+// TempDir returns an empty string because the sandbox requires macOS.
+func TempDir() string { return "" }
 
 // FileType is only supported on macOS with cgo.
 func FileType(string) (string, error) { return "", errors.ErrUnsupported }

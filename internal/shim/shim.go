@@ -38,8 +38,23 @@ type Extension struct {
 	ContentTypes []string
 	// AppID is the bundle identifier of the app that contains the extension.
 	AppID string
-	// TempDir is the temporary directory inside the sandbox.
-	TempDir string
+}
+
+// App creates the content of the app's windows. Open is called concurrently.
+type App interface {
+	// Settings returns the settings with their current values. The user can change them outside of the app, but the
+	// result has to have the same settings each time.
+	Settings() []AppSetting
+	ChangeSetting(name, value string) error
+	// Open returns the image to show for a file. The type is one of those that were passed to ShowApp, and may not be
+	// the type of the file.
+	Open(contentType, path string) (*OpenedImage, error)
+}
+
+// OpenedImage is a file opened in the app.
+type OpenedImage struct {
+	Title string // describes the image in addition to the file name, or empty
+	Image *Image
 }
 
 // AppSetting is a setting to show in the app's window.

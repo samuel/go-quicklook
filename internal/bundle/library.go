@@ -12,7 +12,7 @@ import (
 
 // oldestLibrary is the first release of the library that works with the bundles this package builds.
 // Update it when a bundle needs something new from the library.
-const oldestLibrary = "v0.1.0"
+const oldestLibrary = "v0.6.0"
 
 // checkLibrary returns an error if the project uses a version of the library that doesn't match the
 // bundles this package builds.

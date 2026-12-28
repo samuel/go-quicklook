@@ -136,6 +136,20 @@ it's asked to preview. Only install apps from people you trust.
 
 To publish an app, push its module and tag a version. The `go.mod` file can't have `replace` directives.
 
+## Opening files in the app
+
+The app also opens files itself, with the same handlers. This is useful for zooming, and for files that Quick
+Look doesn't pass to the extension because macOS gives them another type. Open the app from `~/Applications`
+and drop a file on its window, or choose File > Open. If the app doesn't know the type of the file, choose a
+format at the top of the window.
+
+It only shows images (`ImagePreview`) for now. Zoom with the buttons, the View menu, or a trackpad. At the actual
+size, an image has one point for each pixel, and larger pixels stay sharp.
+
+For types that conform to `public.image`, Finder also has the app in its "Open With" menu. It becomes the
+default app for a type if no other app supports exactly that type. Other types aren't in the menu, so that the
+app doesn't replace a text editor.
+
 ## Settings
 
 Open an app from `~/Applications` to change its settings, or use `goql`:
@@ -145,7 +159,7 @@ goql settings RetroLook              # show the settings
 goql settings RetroLook enlarge 4x   # change one
 ```
 
-A change applies to the next preview. The settings are in `~/Library/Application Support/goql`, and
+A change applies to files that are open in the app, and to the next preview in Quick Look. The settings are in `~/Library/Application Support/goql`, and
 `goql uninstall` removes them. The values of a switch are `on` and `off`.
 
 Apps have their own settings, and these from the library if they call `EnlargeImages` or `ImageBackground`:
@@ -158,7 +172,7 @@ Apps have their own settings, and these from the library if they call `EnlargeIm
 |              | `auto`: enlarge an image just enough to fill Quick Look's smallest window           |
 |              | `2x`, `4x`, `8x`: enlarge every image, up to a size of 1280x960 pixels              |
 
-Settings don't change thumbnails.
+Settings don't change thumbnails. `enlarge` doesn't change files opened in the app.
 
 ## quicklook.json
 
@@ -198,7 +212,7 @@ Optional fields are `mimeTypes` and `referenceURL` for a type, and `minimumOS` (
 ## Logs
 
 The `log/slog` output of an extension goes to the unified log. The subsystem is the bundle identifier
-followed by `.preview` or `.thumbnail`:
+followed by `.preview` or `.thumbnail`, or without either for files opened in the app:
 
 ```sh
 log stream --predicate 'subsystem == "com.example.MyApp.preview"'
@@ -218,7 +232,7 @@ support the same type. If it finds no problems:
 
 Extensions run in a sandbox. They can read the file being previewed and write to `os.TempDir`, but
 can't open other files or use the network, except to read their own app's settings. The app that contains
-them is sandboxed as well, and can change its settings.
+them is sandboxed as well. It can change its settings, and read the files that the user opens with it.
 
 To show an `ImagePreview`, the library writes a TIFF file of up to about 100 MB in `os.TempDir`. An
 extension keeps the latest ones, usually up to 100 MB in total and never more than about 200 MB. The next

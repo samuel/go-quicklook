@@ -2,6 +2,7 @@ package quicklook
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/draw"
@@ -21,12 +22,12 @@ import (
 const memoryLimit = 512 << 20
 
 // Main runs the program and doesn't return. When started by macOS as an extension it serves
-// requests using the registered handlers. As an app it shows a window that describes the extensions
-// and has controls for their settings.
+// requests using the registered handlers. As an app it opens files with the same handlers, and shows a
+// window that describes the extensions and has controls for their settings.
 // From the command line it runs [RenderCommand] or lists the supported content types.
 //
-// In an extension the default [slog] logger writes to the unified log, with the bundle identifier of
-// the extension as the subsystem. Messages are readable by administrators of the computer, so
+// The default [slog] logger writes to the unified log, with the bundle identifier of the extension or
+// app as the subsystem. Messages are readable by administrators of the computer, so
 // avoid logging the contents of files.
 func Main() {
 	ext := shim.CurrentExtension()
@@ -49,35 +50,19 @@ func Main() {
 		os.Exit(0)
 	}
 
-	slog.SetDefault(slog.New(slog.NewTextHandler(shim.LogWriter(), &slog.HandlerOptions{
-		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			// The unified log records the time.
-			if len(groups) == 0 && a.Key == slog.TimeKey {
-				return slog.Attr{}
-			}
-			return a
-		},
-	})))
-	// The inherited value can be outside the sandbox.
-	if err := os.Setenv("TMPDIR", ext.TempDir); err != nil {
-		slog.Error("Failed to set the temporary directory", "err", err)
-	}
-	if os.Getenv("GOMEMLIMIT") == "" {
-		debug.SetMemoryLimit(memoryLimit)
-	}
+	setUp(defaultRegistry)
 	for _, contentType := range defaultRegistry.missing(ext) {
 		slog.Error("No handler for a content type in Info.plist", "point", ext.Point, "contentType", contentType)
 	}
 	p := provider{registry: defaultRegistry}
 	if ext.Point == shim.PointPreview {
 		p.images = &imageFiles{
-			dir:     filepath.Join(ext.TempDir, "quicklook-images"),
+			dir:     filepath.Join(os.TempDir(), "quicklook-images"),
 			profile: shim.SRGBProfile(),
 			maxSize: imageFilesSize,
 		}
 		p.images.removeAbandoned()
 	}
-	defaultRegistry.freeMemory = shim.Trim
 	if dir, err := settings.Dir(ext.AppID); err != nil {
 		slog.Error("Using the default settings", "err", err)
 	} else {
@@ -90,34 +75,92 @@ func Main() {
 	os.Exit(shim.Run(p))
 }
 
-// showApp shows the app's window and saves the settings that the user changes.
-func showApp(r *registry, id string) {
-	dir, dirErr := settings.Dir(id)
-	if dirErr == nil {
-		r.loadSettings = func() (map[string]string, error) { return settings.Load(dir) }
-	}
-	list := func() []shim.AppSetting {
-		values := r.settingValues(context.Background())
-		list := make([]shim.AppSetting, len(r.settings))
-		for i, s := range r.settings {
-			list[i] = shim.AppSetting{
-				Name: s.Name, Description: s.Description, Value: values[s.Name], Values: s.Values, Switch: s.Switch,
+// setUp prepares a process that macOS started, which is an extension or the app.
+func setUp(r *registry) {
+	slog.SetDefault(slog.New(slog.NewTextHandler(shim.LogWriter(), &slog.HandlerOptions{
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			// The unified log records the time.
+			if len(groups) == 0 && a.Key == slog.TimeKey {
+				return slog.Attr{}
 			}
-		}
-		return list
+			return a
+		},
+	})))
+	// The inherited value can be outside the sandbox.
+	if err := os.Setenv("TMPDIR", shim.TempDir()); err != nil {
+		slog.Error("Failed to set the temporary directory", "err", err)
 	}
-	shim.ShowApp(list, func(name, value string) error {
-		if dirErr != nil {
-			return dirErr
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(memoryLimit)
+	}
+	r.freeMemory = shim.Trim
+}
+
+// app is the program when it's opened as an app.
+type app struct {
+	*registry
+	settingsDir string
+	settingsErr error // the reason that there's no settingsDir
+}
+
+// showApp shows the app's windows until the user quits.
+func showApp(r *registry, id string) {
+	setUp(r)
+	a := app{registry: r}
+	a.settingsDir, a.settingsErr = settings.Dir(id)
+	if a.settingsErr != nil {
+		slog.Error("Using the default settings", "err", a.settingsErr)
+	} else {
+		r.loadSettings = func() (map[string]string, error) { return settings.Load(a.settingsDir) }
+	}
+	shim.ShowApp(a, r.previewTypes())
+}
+
+func (a app) Settings() []shim.AppSetting {
+	values := a.settingValues(context.Background())
+	list := make([]shim.AppSetting, len(a.settings))
+	for i, s := range a.settings {
+		list[i] = shim.AppSetting{
+			Name: s.Name, Description: s.Description, Value: values[s.Name], Values: s.Values, Switch: s.Switch,
 		}
-		return settings.Change(dir, name, value)
-	})
+	}
+	return list
+}
+
+func (a app) ChangeSetting(name, value string) error {
+	if a.settingsErr != nil {
+		return a.settingsErr
+	}
+	return settings.Change(a.settingsDir, name, value)
+}
+
+var errOnlyImages = errors.New("the app only shows images: use Quick Look in Finder for this file")
+
+// Open returns the image to show for a file.
+func (a app) Open(contentType, path string) (*shim.OpenedImage, error) {
+	// The window can zoom, and keeps enlarged pixels sharp.
+	ctx := context.WithValue(context.Background(), chosenSettingsKey{}, map[string]string{enlargeSetting: string(EnlargeOff)})
+	preview, err := a.preview(ctx, &Request{Path: path, ContentType: contentType})
+	if err != nil {
+		slog.Error("Opening a file failed", "contentType", contentType, "err", err)
+		return nil, err
+	}
+	p, ok := preview.(*ImagePreview)
+	if !ok {
+		return nil, errOnlyImages
+	}
+	return &shim.OpenedImage{Title: p.Title, Image: shimImage(p.Image)}, nil
 }
 
 func (r *registry) contentTypes() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return slices.Sorted(maps.Keys(r.handlers))
+}
+
+// previewTypes returns the content types that have a handler for previews.
+func (r *registry) previewTypes() []string {
+	return slices.DeleteFunc(r.contentTypes(), func(t string) bool { return r.lookup(t).Preview == nil })
 }
 
 // missing returns the content types that the extension declares but has no handler for.

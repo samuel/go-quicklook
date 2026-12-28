@@ -56,8 +56,6 @@ func CurrentExtension() *Extension {
 		return nil
 	}
 	defer C.free(unsafe.Pointer(info))
-	tempDir := C.gqlTempDir()
-	defer C.free(unsafe.Pointer(tempDir))
 	lines := strings.Split(C.GoString(info), "\n")
 	// The identifier of an extension is the app's with one more part.
 	id := lines[1]
@@ -65,8 +63,14 @@ func CurrentExtension() *Extension {
 		Point:        lines[0],
 		ContentTypes: lines[2:],
 		AppID:        strings.TrimSuffix(id, path.Ext(id)),
-		TempDir:      C.GoString(tempDir),
 	}
+}
+
+// TempDir returns the temporary directory inside the sandbox.
+func TempDir() string {
+	dir := C.gqlTempDir()
+	defer C.free(unsafe.Pointer(dir))
+	return C.GoString(dir)
 }
 
 // SRGBProfile returns the ICC profile of the sRGB color space.
@@ -122,25 +126,23 @@ func LookupType(id string) *TypeInfo {
 	return &t
 }
 
-var (
-	appSettings   func() []AppSetting
-	changeSetting func(name, value string) error
-)
+var app App
 
-// ShowApp shows a window that describes the extensions in the app and returns when it's closed. It calls list when
-// the window opens and when the user returns to it, since the values can change in the meantime. The result has to have
-// the same settings each time. It calls change when the user changes a setting. ShowApp must be called from the main
-// goroutine.
-func ShowApp(list func() []AppSetting, change func(name, value string) error) {
-	appSettings, changeSetting = list, change
-	C.gqlShowApp()
+// ShowApp shows the app's windows. It opens files whose type is one of contentTypes, and lets the user choose one for
+// other files. It must be called from the main goroutine. It doesn't return, since macOS ends the process when the user
+// quits.
+func ShowApp(a App, contentTypes []string) {
+	app = a
+	types := C.CString(strings.Join(contentTypes, "\n"))
+	defer C.free(unsafe.Pointer(types))
+	C.gqlShowApp(types)
 }
 
 // gqlSettings returns a JSON array of AppSetting.
 //
 //export gqlSettings
 func gqlSettings() *C.char {
-	b, err := json.Marshal(appSettings())
+	b, err := json.Marshal(app.Settings())
 	if err != nil {
 		panic(err) // the type always has a JSON encoding
 	}
@@ -149,7 +151,7 @@ func gqlSettings() *C.char {
 
 //export gqlChangeSetting
 func gqlChangeSetting(name, value *C.char) *C.char {
-	if err := changeSetting(C.GoString(name), C.GoString(value)); err != nil {
+	if err := app.ChangeSetting(C.GoString(name), C.GoString(value)); err != nil {
 		return C.CString(err.Error())
 	}
 	return nil
@@ -252,6 +254,21 @@ func gqlThumbnail(contentType, path *C.char, maxWidth, maxHeight C.int) C.gql_re
 		}
 		image, err := p.image(m)
 		return C.gql_reply{image: image}, err
+	})
+}
+
+//export gqlOpen
+func gqlOpen(contentType, path *C.char) C.gql_reply {
+	return reply(func(p *pinned) (C.gql_reply, error) {
+		opened, err := app.Open(C.GoString(contentType), C.GoString(path))
+		if err != nil {
+			return C.gql_reply{}, err
+		}
+		image, err := p.image(opened.Image)
+		if err != nil {
+			return C.gql_reply{}, err
+		}
+		return C.gql_reply{image: image, title: C.CString(opened.Title)}, nil
 	})
 }
 

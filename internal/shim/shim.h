@@ -40,8 +40,8 @@ typedef struct {
 char *gqlExtensionInfo(void);
 // gqlAppID returns the bundle identifier of the app, or an empty string if the process isn't an app.
 char *gqlAppID(void);
-// gqlShowApp shows a window that describes the extensions in the app. It calls gqlSettings and gqlChangeSetting.
-void gqlShowApp(void);
+// gqlShowApp shows the app's windows. The types that gqlOpen supports are separated by newlines.
+void gqlShowApp(const char *types);
 // gqlFileType returns the uniform type identifier of a file, or an error message in *error.
 char *gqlFileType(const char *path, char **error);
 // gqlTypeInfo returns a JSON object that describes a uniform type identifier, or NULL if macOS doesn't know it.

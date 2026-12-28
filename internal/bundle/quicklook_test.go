@@ -212,30 +212,55 @@ func TestQuickLook(t *testing.T) {
 		}
 		checkText("text palette Amiga, grid false")
 
-		// Choose a value in the app's window. The app also changes the palette in the file with the settings, and prints a
-		// picture of the window.
-		out := filepath.Join(t.TempDir(), "out")
-		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-		defer cancel()
-		if _, err := output(ctx, "open", "-n", "-W", "--stdout", out, app.Path, "--args", "choose", "off"); err != nil {
-			// On macOS 26 with Intel in CI, the icon service often doesn't answer while AppKit creates the window.
-			stacks, _ := output(t.Context(), "sample", "GoqlTest", "1") //nolint:errcheck // then it's another failure
-			output(t.Context(), "pkill", "-x", "GoqlTest")              //nolint:errcheck // it might have ended
-			if strings.Contains(stacks, "[ISIconManager _init]") {
-				t.Skip("the app's window is waiting for the icon service of macOS")
-			}
-			t.Fatalf("%v\n%s", err, stacks)
-		}
-		if b, err := os.ReadFile(out); err != nil || !bytes.HasPrefix(b, []byte("\x89PNG")) {
-			t.Errorf("no picture of the window: %q, %v", b[:min(len(b), 200)], err)
-		} else if err := os.WriteFile(filepath.Join(t.ArtifactDir(), "app.png"), b, 0o600); err != nil {
-			t.Error(err)
-		}
+		// Choose a value in the app's window. The app also changes the palette in the file with the settings.
+		openApp(t, "app.png", app.Path, "--args", "-choose", "off")
 		if s, err := app.Setting(t.Context(), "enlarge"); err != nil || s.Value != "off" {
 			t.Errorf("after choosing in the window: got %+v, %v", s, err)
 		}
 		checkText("text palette gray, grid true")
 	})
+	t.Run("app", func(t *testing.T) {
+		app, err := FindApp(t.Context(), "GoqlTest")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := app.ChangeSetting(t.Context(), "background", "none"); err != nil {
+			t.Fatal(err)
+		}
+		unknown := newFile(t, "small")
+		renamed := strings.TrimSuffix(unknown, ".goqltest") + ".goqlunknown"
+		if err := os.Rename(unknown, renamed); err != nil {
+			t.Fatal(err)
+		}
+		picture := openApp(t, "viewer.png", "-a", app.Path, newFile(t, "image"), renamed, "--args", "-view", "files")
+		checkImagePreview(t, picture, color.Black)
+	})
+}
+
+// openApp starts the test app with arguments for open. It waits until the app ends, and returns the picture of a window
+// that it prints. The picture is also saved as an artifact.
+func openApp(t *testing.T, artifact string, args ...string) image.Image {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "out")
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+	defer cancel()
+	if _, err := output(ctx, "open", append([]string{"-n", "-W", "--stdout", out}, args...)...); err != nil {
+		stacks, _ := output(t.Context(), "sample", "GoqlTest", "1") //nolint:errcheck // then it's another failure
+		output(t.Context(), "pkill", "-x", "GoqlTest")              //nolint:errcheck // it might have ended
+		t.Fatalf("%v\n%s", err, stacks)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		t.Fatalf("no picture of the window: %q, %v", b[:min(len(b), 200)], err)
+	}
+	if err := os.WriteFile(filepath.Join(t.ArtifactDir(), artifact), b, 0o600); err != nil {
+		t.Error(err)
+	}
+	return m
 }
 
 // show runs a tool that shows a preview. On macOS 26, Quick Look sometimes never finishes loading, even for files that

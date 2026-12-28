@@ -265,17 +265,25 @@ func TestInitModule(t *testing.T) {
 	}
 }
 
-const requireLibrary = "\nrequire " + libraryPath + " v0.1.1\n"
+func TestHandlerRank(t *testing.T) {
+	for conformsTo, want := range map[string]string{"public.image": "Alternate", "public.source-code": "None", "public.data": "None"} {
+		if got := (&Type{ConformsTo: []string{conformsTo}}).handlerRank(); got != want {
+			t.Errorf("%s: got %s, want %s", conformsTo, got, want)
+		}
+	}
+}
+
+const requireLibrary = "\nrequire " + libraryPath + " v0.6.1\n"
 
 func TestCheckLibraryVersion(t *testing.T) {
 	for _, tc := range []struct{ library, program, want string }{
-		{"v0.1.0", "v0.1.0", ""},
-		{"v0.1.0", "v0.3.0", ""},
-		{"v0.2.9", "v0.2.0", ""},
-		{"v0.2.1-0.20261224165753-07836aaccd03", "v0.2.0", ""},
+		{"v0.6.0", "v0.6.0", ""},
+		{"v0.6.0", "v0.8.0", ""},
+		{"v0.7.9", "v0.7.0", ""},
+		{"v0.7.1-0.20261224165753-07836aaccd03", "v0.7.0", ""},
 		{"", "v0.2.0", ""},
 		{"v9.0.0", "latest", ""},
-		{"v0.3.0", "v0.2.9", "go install " + libraryPath + "/cmd/goql@v0.3.0"},
+		{"v0.8.0", "v0.7.9", "go install " + libraryPath + "/cmd/goql@v0.8.0"},
 		{"v1.0.0", "v0.9.0", "newer than this version"},
 		{"v0.0.0-20261224165753-07836aaccd03", "v0.2.0", "needs " + oldestLibrary},
 	} {
@@ -293,7 +301,7 @@ func TestFetch(t *testing.T) {
 	}
 	const program = "package main\n\nfunc main() {}\n"
 	serveModules(t, map[string]string{
-		libraryPath + "@v0.1.1/go.mod":                    "module " + libraryPath + "\n",
+		libraryPath + "@v0.6.1/go.mod":                    "module " + libraryPath + "\n",
 		libraryPath + "@v0.0.1/go.mod":                    "module " + libraryPath + "\n",
 		"example.com/app@v1.0.0/go.mod":                   "module example.com/app\n" + requireLibrary,
 		"example.com/unrelated@v1.0.0/go.mod":             "module example.com/unrelated\n",
@@ -333,7 +341,7 @@ func TestFetch(t *testing.T) {
 		"example.com/app/cmd/look@v2.0.0": "v2.0.0",
 		"example.com/replaced":            "replace directives",
 		"example.com/unrelated":           "doesn't use " + libraryPath,
-		"example.com/old":                 "needs v0.1.0 or later",
+		"example.com/old":                 "needs " + oldestLibrary + " or later",
 		"./app":                           "local path",
 		"app":                             "must look like",
 		"example.com/app/...":             "must look like",
@@ -351,7 +359,7 @@ func TestFetchUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{libraryPath + "@v0.1.1/go.mod": "module " + libraryPath + "\n"}
+	files := map[string]string{libraryPath + "@v0.6.1/go.mod": "module " + libraryPath + "\n"}
 	for _, version := range []string{"v1.0.0", "v1.1.0", "v1.2.0-beta.1"} {
 		files["example.com/app@"+version+"/go.mod"] = "module example.com/app\n" + requireLibrary
 		files["example.com/app@"+version+"/main.go"] = "package main\n\nfunc main() {}\n"

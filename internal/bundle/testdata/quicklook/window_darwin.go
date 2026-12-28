@@ -5,6 +5,7 @@ package main
 #cgo LDFLAGS: -framework AppKit
 #include <stdlib.h>
 void chooseSetting(const char *value);
+void viewFiles(void);
 */
 import "C"
 
@@ -16,9 +17,16 @@ import (
 )
 
 // chooseSetting changes the menu with the value and clicks the checkbox in the app's window soon after it opens. It
-// checks that the window shows a change to the file with the settings when the user returns to the app. Then it writes a picture of the window to standard output, and closes it.
+// checks that the window shows a change to the file with the settings when the user returns to the app. Then it writes a
+// picture of the window to standard output, and exits.
 func chooseSetting(value string) {
 	C.chooseSetting(C.CString(value)) // used until the process exits
+}
+
+// viewFiles checks the windows of two files that the app was started with, an image and one with an unknown type. Then
+// it writes a picture of the image's window to standard output, and exits.
+func viewFiles() {
+	C.viewFiles()
 }
 
 // changeFile changes a setting like goql does.

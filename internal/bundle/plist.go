@@ -137,6 +137,18 @@ func (m *Manifest) appInfo(src *Source) dict {
 		d[sourceKey] = dict{"Package": src.Package, "Version": src.Version, "Sum": src.Sum}
 	}
 	for _, t := range m.Types {
+		if t.Preview {
+			document := dict{
+				"CFBundleTypeRole":   "Viewer",
+				"LSHandlerRank":      t.handlerRank(),
+				"LSItemContentTypes": []string{t.ID},
+			}
+			if t.Description != "" {
+				document["CFBundleTypeName"] = t.Description
+			}
+			list, _ := d["CFBundleDocumentTypes"].([]any)
+			d["CFBundleDocumentTypes"] = append(list, document)
+		}
 		var key string
 		switch t.Declare {
 		case DeclareImported:
@@ -168,6 +180,16 @@ func (m *Manifest) appInfo(src *Source) dict {
 	return d
 }
 
+// handlerRank returns whether the app is offered to open files of a type. An alternate handler only becomes the default
+// if no other app has the same type. That includes a type that conforms to text, which the user would rather open in
+// an editor. Without a rank, the user can still choose the app or drop files on it.
+func (t *Type) handlerRank() string {
+	if slices.Contains(t.ConformsTo, "public.image") {
+		return "Alternate"
+	}
+	return "None"
+}
+
 func (m *Manifest) extensionInfo(e *extension) dict {
 	d := m.commonInfo(e.bundleID(m), "XPC!")
 	d["CFBundleDisplayName"] = m.Name + " " + e.label
@@ -181,7 +203,11 @@ func (m *Manifest) extensionInfo(e *extension) dict {
 	return d
 }
 
-const sandboxEntitlement = "com.apple.security.app-sandbox"
+const (
+	sandboxEntitlement = "com.apple.security.app-sandbox"
+	// openEntitlement gives access to files that the user opens.
+	openEntitlement = "com.apple.security.files.user-selected.read-only"
+)
 
 // fileEntitlement gives access to files outside of the sandbox. The paths are relative to the home directory.
 const fileEntitlement = "com.apple.security.temporary-exception.files.home-relative-path"
@@ -189,6 +215,7 @@ const fileEntitlement = "com.apple.security.temporary-exception.files.home-relat
 func (m *Manifest) appEntitlements() dict {
 	return dict{
 		sandboxEntitlement:              true,
+		openEntitlement:                 true,
 		fileEntitlement + ".read-write": m.settingsPaths(),
 	}
 }
@@ -200,8 +227,8 @@ func (m *Manifest) settingsPaths() []any {
 
 func (m *Manifest) extensionEntitlements() dict {
 	return dict{
-		sandboxEntitlement: true,
-		"com.apple.security.files.user-selected.read-only": true,
-		fileEntitlement + ".read-only":                     m.settingsPaths(),
+		sandboxEntitlement:             true,
+		openEntitlement:                true,
+		fileEntitlement + ".read-only": m.settingsPaths(),
 	}
 }

@@ -32,8 +32,11 @@ var (
 func main() {
 	quicklook.EnlargeImages(quicklook.EnlargeAuto)
 	quicklook.ImageBackground(quicklook.BackgroundNone)
-	if len(os.Args) == 3 && os.Args[1] == "choose" {
+	// AppKit would open the arguments as files without the hyphens.
+	if len(os.Args) == 3 && os.Args[1] == "-choose" {
 		chooseSetting(os.Args[2])
+	} else if len(os.Args) == 3 && os.Args[1] == "-view" {
+		viewFiles()
 	}
 	quicklook.Handle("com.descolada.goql-test.file", quicklook.Handler{
 		Preview: func(ctx context.Context, req *quicklook.Request) (quicklook.Preview, error) {
