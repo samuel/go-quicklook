@@ -143,8 +143,9 @@ Look doesn't pass to the extension because macOS gives them another type. Open t
 and drop a file on its window, or choose File > Open. If the app doesn't know the type of the file, choose a
 format at the top of the window.
 
-It only shows images (`ImagePreview`) for now. Zoom with the buttons, the View menu, or a trackpad. At the actual
-size, an image has one point for each pixel, and larger pixels stay sharp.
+Zoom with the buttons or the View menu, and images, text, and PDFs also with a trackpad. At the actual size, an
+image has one point for each pixel, and larger pixels stay sharp. JavaScript is off in HTML, as in Quick Look. Links
+to web pages open in the browser.
 
 For types that conform to `public.image`, Finder also has the app in its "Open With" menu. It becomes the
 default app for a type if no other app supports exactly that type. Other types aren't in the menu, so that the

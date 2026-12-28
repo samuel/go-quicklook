@@ -1,4 +1,7 @@
 #import <AppKit/AppKit.h>
+#import <PDFKit/PDFKit.h>
+#import <QuickLookUI/QuickLookUI.h>
+#import <WebKit/WebKit.h>
 
 #import "_cgo_export.h"
 
@@ -179,6 +182,79 @@ void viewFiles(void) {
         });
         onMain(^{
             writePictureAndExit(findWindow(image).contentView);
+        });
+    });
+}
+
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+
+// describe returns what a window shows, or nil if it's not known yet.
+static NSString *describe(NSWindow *window) {
+    NSView *view = window.contentView;
+    WebView *web = findViews(view, WebView.class).firstObject;
+    if (web != nil) {
+        DOMHTMLImageElement *image = (id)[web.mainFrameDocument querySelector:@"img"];
+        return web.loading || image.width == 0
+                   ? nil
+                   : [NSString stringWithFormat:@"html %@ %d %d", ((DOMHTMLElement *)web.mainFrameDocument.body).innerText,
+                                                image.width, image.height];
+    }
+    PDFView *pdf = findViews(view, PDFView.class).firstObject;
+    if (pdf != nil) {
+        return [NSString stringWithFormat:@"pdf %d", (int)pdf.document.pageCount];
+    }
+    if (findViews(view, QLPreviewView.class).count != 0) {
+        return @"quicklook";
+    }
+    NSTextView *text = findViews(view, NSTextView.class).firstObject;
+    if (text != nil) {
+        BOOL wraps = fabs(text.frame.size.width - text.enclosingScrollView.contentView.bounds.size.width) < 1;
+        return [NSString stringWithFormat:@"text %@%s", text.string, wraps ? "" : " with the wrong width"];
+    }
+    for (NSTextField *field in findViews(view, NSTextField.class)) {
+        if (!field.hidden && field.stringValue.length != 0) {
+            return [@"message " stringByAppendingString:field.stringValue];
+        }
+    }
+    return nil;
+}
+
+void viewDocuments(void) {
+    NSDictionary<NSString *, NSString *> *want = @{
+        @"text" : @"text plain \u00fcnicode",
+        @"rtf" : @"text rich text",
+        @"file" : @"text a file",
+        @"html" : @"html a page 64 32",
+        @"pdf" : @"pdf 1",
+        @"audio" : @"quicklook",
+        @"invalid" : @"message The file can't be shown as \u201cgoql test file\u201d.\n\n"
+                     @"the preview is an invalid or unsupported \u201cPDF document\u201d",
+        @"panic" : @"message The file can't be shown as \u201cgoql test file\u201d.\n\nquicklook: handler panicked: test",
+    };
+    inBackground(^{
+        for (NSString *name in want) {
+            NSString *title = [name stringByAppendingPathExtension:@"goqltest"];
+            __block NSString *got;
+            waitFor(title.UTF8String, ^{
+                got = describe(findWindow(title));
+                return (BOOL)(got != nil);
+            });
+            if (![got isEqual:want[name]]) {
+                fail("%s shows %s\n", title.UTF8String, got.UTF8String);
+            }
+            onMain(^{
+                id<NSWindowDelegate> viewer = findWindow(title).delegate;
+                [NSApp sendAction:NSSelectorFromString(@"zoomIn:") to:viewer from:nil];
+            });
+        }
+        // Zooming makes the text wrap at another width, and the page larger.
+        waitFor("zooming", ^{
+            return (BOOL)([describe(findWindow(@"text.goqltest")) isEqual:want[@"text"]] &&
+                          [((WebView *)findViews(findWindow(@"html.goqltest").contentView, WebView.class).firstObject)
+                                  .mainFrameDocument.documentElement.style.cssText containsString:@"1.25"]);
+        });
+        onMain(^{
+            writePictureAndExit(findWindow(@"html.goqltest").contentView);
         });
     });
 }

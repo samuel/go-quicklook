@@ -2,10 +2,11 @@ package main
 
 /*
 #cgo CFLAGS: -fobjc-arc -Wall
-#cgo LDFLAGS: -framework AppKit
+#cgo LDFLAGS: -framework AppKit -framework PDFKit -framework QuickLookUI -framework WebKit
 #include <stdlib.h>
 void chooseSetting(const char *value);
 void viewFiles(void);
+void viewDocuments(void);
 */
 import "C"
 
@@ -24,8 +25,13 @@ func chooseSetting(value string) {
 }
 
 // viewFiles checks the windows of two files that the app was started with, an image and one with an unknown type. Then
-// it writes a picture of the image's window to standard output, and exits.
-func viewFiles() {
+// it writes a picture of the image's window to standard output, and exits. If what is "documents", then it checks the
+// windows of previews that aren't images instead.
+func viewFiles(what string) {
+	if what == "documents" {
+		C.viewDocuments()
+		return
+	}
 	C.viewFiles()
 }
 

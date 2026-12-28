@@ -234,6 +234,17 @@ func TestQuickLook(t *testing.T) {
 		}
 		picture := openApp(t, "viewer.png", "-a", app.Path, newFile(t, "image"), renamed, "--args", "-view", "files")
 		checkImagePreview(t, picture, color.Black)
+
+		args := []string{"-a", app.Path}
+		for _, action := range []string{"text", "rtf", "file", "html", "pdf", "audio", "invalid", "panic"} {
+			args = append(args, newFile(t, action))
+		}
+		picture = openApp(t, "html.png", append(args, "--args", "-view", "documents")...)
+		findColor(t, picture, color.RGBA{R: 200, A: 255})
+		// The page doesn't choose colors, so it's also white if macOS uses its dark appearance.
+		if corner := picture.Bounds().Max.Sub(image.Pt(20, 20)); !similar(picture.At(corner.X, corner.Y), color.White) {
+			t.Errorf("background of the page = %v, want white", picture.At(corner.X, corner.Y))
+		}
 	})
 }
 

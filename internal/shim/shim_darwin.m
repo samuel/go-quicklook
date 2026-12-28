@@ -128,7 +128,7 @@ static NSError *makeError(NSString *message) {
                            userInfo:@{NSLocalizedDescriptionKey : message ?: @"unknown error"}];
 }
 
-static NSData *makeData(gql_bytes b, GQLMemory *memory) {
+NSData *makeData(gql_bytes b, GQLMemory *memory) {
     if (b.len == 0) {
         return [NSData data];
     }

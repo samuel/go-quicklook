@@ -7,9 +7,11 @@ type Provider interface {
 	Thumbnail(contentType, path string, maxWidth, maxHeight int) (*Image, error)
 }
 
-// Reply is a preview. Data is only used if Path is empty.
+// Reply is a preview. It has either an image, a path, or data. Only the app supports images, and only extensions
+// support attachments.
 type Reply struct {
 	Title string
+	Image *Image
 	Path  string
 
 	ContentType   string
@@ -46,15 +48,9 @@ type App interface {
 	// result has to have the same settings each time.
 	Settings() []AppSetting
 	ChangeSetting(name, value string) error
-	// Open returns the image to show for a file. The type is one of those that were passed to ShowApp, and may not be
-	// the type of the file.
-	Open(contentType, path string) (*OpenedImage, error)
-}
-
-// OpenedImage is a file opened in the app.
-type OpenedImage struct {
-	Title string // describes the image in addition to the file name, or empty
-	Image *Image
+	// Open returns what to show for a file. The type is one of those that were passed to ShowApp, and may not be the
+	// type of the file.
+	Open(contentType, path string) (*Reply, error)
 }
 
 // AppSetting is a setting to show in the app's window.

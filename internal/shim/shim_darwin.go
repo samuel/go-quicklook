@@ -5,7 +5,7 @@ package shim
 /*
 #cgo CFLAGS: -fobjc-arc -Wall
 #cgo LDFLAGS: -framework Foundation -framework CoreGraphics -framework QuickLookUI -framework AppKit
-#cgo LDFLAGS: -framework QuickLookThumbnailing -framework UniformTypeIdentifiers
+#cgo LDFLAGS: -framework QuickLookThumbnailing -framework UniformTypeIdentifiers -framework PDFKit -framework WebKit
 #include <stdlib.h>
 #include "shim.h"
 */
@@ -207,8 +207,17 @@ func gqlRelease(handle C.uintptr_t) {
 
 //export gqlPreview
 func gqlPreview(contentType, path *C.char) C.gql_reply {
+	return replyWith(provider.Preview, contentType, path)
+}
+
+//export gqlOpen
+func gqlOpen(contentType, path *C.char) C.gql_reply {
+	return replyWith(app.Open, contentType, path)
+}
+
+func replyWith(open func(contentType, path string) (*Reply, error), contentType, path *C.char) C.gql_reply {
 	return reply(func(p *pinned) (C.gql_reply, error) {
-		r, err := provider.Preview(C.GoString(contentType), C.GoString(path))
+		r, err := open(C.GoString(contentType), C.GoString(path))
 		if err != nil {
 			return C.gql_reply{}, err
 		}
@@ -216,6 +225,11 @@ func gqlPreview(contentType, path *C.char) C.gql_reply {
 			return C.gql_reply{}, errors.New("no preview")
 		}
 		var out C.gql_reply
+		if r.Image != nil {
+			if out.image, err = p.image(r.Image); err != nil {
+				return C.gql_reply{}, err
+			}
+		}
 		out.data = p.bytes(r.Data)
 		attachments := make([]C.gql_attachment, len(r.Attachments))
 		for i, a := range r.Attachments {
@@ -254,21 +268,6 @@ func gqlThumbnail(contentType, path *C.char, maxWidth, maxHeight C.int) C.gql_re
 		}
 		image, err := p.image(m)
 		return C.gql_reply{image: image}, err
-	})
-}
-
-//export gqlOpen
-func gqlOpen(contentType, path *C.char) C.gql_reply {
-	return reply(func(p *pinned) (C.gql_reply, error) {
-		opened, err := app.Open(C.GoString(contentType), C.GoString(path))
-		if err != nil {
-			return C.gql_reply{}, err
-		}
-		image, err := p.image(opened.Image)
-		if err != nil {
-			return C.gql_reply{}, err
-		}
-		return C.gql_reply{image: image, title: C.CString(opened.Title)}, nil
 	})
 }
 

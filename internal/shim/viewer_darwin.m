@@ -1,0 +1,338 @@
+//go:build darwin && cgo
+
+#import "viewer_darwin.h"
+
+@implementation GQLDropView
+- (instancetype)initWithFrame:(NSRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        [self registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]];
+    }
+    return self;
+}
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender {
+    return NSDragOperationCopy;
+}
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
+    NSArray<NSURL *> *urls = [sender.draggingPasteboard readObjectsForClasses:@[ NSURL.class ]
+                                                                      options:@{
+                                                                          NSPasteboardURLReadingFileURLsOnlyKey : @YES
+                                                                      }];
+    [NSApp.delegate application:NSApp openURLs:urls];
+    return urls.count != 0;
+}
+@end
+
+@implementation GQLReply
+@end
+
+// makeReply converts a reply without an error, outside of the main thread.
+static GQLReply *makeReply(gql_reply r) {
+    GQLMemory *memory = [[GQLMemory alloc] initWithHandle:r.handle];
+    GQLReply *reply = [GQLReply new];
+    reply.title = takeString(r.title);
+    reply.size = NSMakeSize(r.width, r.height);
+    NSString *path = takeString(r.path), *contentType = takeString(r.content_type);
+    if (r.image.pix.data != NULL) {
+        reply.image = makeImage(r.image, memory);
+    } else if (path != nil) {
+        reply.url = [NSURL fileURLWithPath:path];
+        UTType *type;
+        [reply.url getResourceValue:&type forKey:NSURLContentTypeKey error:NULL];
+        reply.contentType = type;
+        // Quick Look's view shows the other types itself.
+        if ([type conformsToType:UTTypeText] || [type conformsToType:UTTypePDF]) {
+            reply.data = [NSData dataWithContentsOfURL:reply.url];
+        }
+    } else {
+        reply.contentType = [UTType typeWithIdentifier:contentType];
+        reply.data = makeData(r.data, memory);
+    }
+    return reply;
+}
+
+static NSToolbarItemIdentifier const openAsItem = @"openAs", zoomItem = @"zoom";
+
+@interface GQLViewer () <NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation>
+@property NSURL *url;
+@property NSArray<NSString *> *types;
+@property NSString *type; // the one to open the file as, or nil if the user has to choose
+@property NSWindow *window;
+@property GQLContent *content; // nil if there's a message
+@property NSTextField *message;
+@property NSProgressIndicator *progress;
+@property NSPopUpButton *typeMenu;
+@property NSSegmentedControl *zoomControl;
+@property NSInteger request;
+@property BOOL fits; // the content fits the window, also after it's resized
+@end
+
+@implementation GQLViewer
+- (instancetype)initWithURL:(NSURL *)url types:(NSArray<NSString *> *)types {
+    if ((self = [super init])) {
+        _url = url;
+        _types = types;
+        NSString *type = contentTypeOf(url, types);
+        _type = [types containsObject:type] ? type : nil;
+        [self makeWindow];
+    }
+    return self;
+}
+
+- (void)makeWindow {
+    NSWindow *window = [[NSWindow alloc]
+        initWithContentRect:NSMakeRect(0, 0, 640, 480)
+                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable |
+                            NSWindowStyleMaskResizable
+                    backing:NSBackingStoreBuffered
+                      defer:YES];
+    self.window = window;
+    window.releasedWhenClosed = NO;
+    window.restorable = NO;
+    window.contentMinSize = NSMakeSize(360, 180);
+    window.title = self.url.lastPathComponent;
+    window.representedURL = self.url;
+    window.delegate = self;
+
+    GQLDropView *view = [GQLDropView new];
+    window.contentView = view;
+    self.message = wrappingLabel(@"");
+    self.message.alignment = NSTextAlignmentCenter;
+    self.message.textColor = NSColor.secondaryLabelColor;
+    self.message.preferredMaxLayoutWidth = 320;
+    self.progress = [NSProgressIndicator new];
+    self.progress.style = NSProgressIndicatorStyleSpinning;
+    self.progress.displayedWhenStopped = NO;
+    for (NSView *subview in @[ self.message, self.progress ]) {
+        subview.translatesAutoresizingMaskIntoConstraints = NO;
+        [view addSubview:subview];
+        [subview.centerXAnchor constraintEqualToAnchor:view.centerXAnchor].active = YES;
+        [subview.centerYAnchor constraintEqualToAnchor:view.centerYAnchor].active = YES;
+    }
+
+    [self makeControls];
+    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"viewer"];
+    toolbar.delegate = self;
+    toolbar.displayMode = NSToolbarDisplayModeIconOnly;
+    toolbar.allowsUserCustomization = NO;
+    window.toolbar = toolbar;
+}
+
+- (void)makeControls {
+    self.typeMenu = [NSPopUpButton new];
+    self.typeMenu.accessibilityLabel = @"Open As";
+    self.typeMenu.toolTip = @"Open the file as another format";
+    self.typeMenu.target = self;
+    self.typeMenu.action = @selector(chooseType:);
+    if (self.type == nil) {
+        [self.typeMenu addItemWithTitle:@"Choose a Format"];
+        self.typeMenu.lastItem.enabled = NO;
+        self.typeMenu.autoenablesItems = NO;
+    }
+    for (NSString *type in self.types) {
+        // The menu allows equal titles, unlike the methods of the button.
+        [self.typeMenu.menu addItemWithTitle:typeDescription(type) action:NULL keyEquivalent:@""].representedObject = type;
+    }
+    [self.typeMenu selectItemAtIndex:self.type == nil ? 0 : [self.typeMenu indexOfItemWithRepresentedObject:self.type]];
+
+    NSArray *controls = @[
+        @[ @"minus.magnifyingglass", @"Zoom Out" ],
+        @[ @"1.magnifyingglass", @"Actual Size" ],
+        @[ @"arrow.up.left.and.down.right.magnifyingglass", @"Zoom to Fit" ],
+        @[ @"plus.magnifyingglass", @"Zoom In" ],
+    ];
+    self.zoomControl = [NSSegmentedControl new];
+    self.zoomControl.segmentCount = controls.count;
+    self.zoomControl.trackingMode = NSSegmentSwitchTrackingMomentary;
+    self.zoomControl.target = self;
+    self.zoomControl.action = @selector(zoomControl:);
+    self.zoomControl.enabled = NO;
+    [controls enumerateObjectsUsingBlock:^(NSArray<NSString *> *control, NSUInteger i, BOOL *stop) {
+        [self.zoomControl setImage:[NSImage imageWithSystemSymbolName:control[0] accessibilityDescription:control[1]]
+                        forSegment:i];
+        [self.zoomControl setToolTip:control[1] forSegment:i];
+    }];
+}
+
+- (NSArray<NSToolbarItemIdentifier> *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
+    return @[ NSToolbarFlexibleSpaceItemIdentifier, openAsItem, zoomItem ];
+}
+- (NSArray<NSToolbarItemIdentifier> *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
+    return [self toolbarDefaultItemIdentifiers:toolbar];
+}
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar
+        itemForItemIdentifier:(NSToolbarItemIdentifier)identifier
+    willBeInsertedIntoToolbar:(BOOL)flag {
+    NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:identifier];
+    BOOL isType = [identifier isEqual:openAsItem];
+    item.label = isType ? @"Open As" : @"Zoom";
+    item.view = isType ? self.typeMenu : self.zoomControl;
+    return item;
+}
+
+- (void)chooseType:(NSPopUpButton *)sender {
+    if (self.type == nil) {
+        [sender removeItemAtIndex:0];
+    }
+    self.type = sender.selectedItem.representedObject;
+    [self load];
+}
+
+- (void)load {
+    NSInteger request = ++self.request;
+    if (self.type == nil) {
+        [self showMessage:@"The type of this file isn't one that the app knows. Choose a format at the top of the window."];
+        return;
+    }
+    // A window that opens right away would change its size soon after for most images.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4), dispatch_get_main_queue(), ^{
+        if (request == self.request && self.window != nil) {
+            [self.progress startAnimation:nil];
+            [self showWindow];
+        }
+    });
+    NSString *type = self.type;
+    NSURL *url = self.url;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        gql_reply r = gqlOpen((char *)type.UTF8String, (char *)url.fileSystemRepresentation);
+        NSString *error = takeString(r.error);
+        GQLReply *reply = error == nil ? makeReply(r) : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (request != self.request || self.window == nil) {
+                return;
+            }
+            self.request++; // the window doesn't have to show progress anymore
+            NSString *problem = error;
+            GQLContent *content = reply == nil ? nil : makeContent(reply, &problem);
+            if (content == nil) {
+                [self showMessage:[NSString stringWithFormat:@"The file can't be shown as “%@”.\n\n%@",
+                                                             typeDescription(type), problem]];
+            } else {
+                [self showContent:content title:reply.title size:reply.size];
+            }
+        });
+    });
+}
+
+- (void)showMessage:(NSString *)message {
+    [self.progress stopAnimation:nil];
+    self.message.stringValue = message;
+    self.message.hidden = NO;
+    [self.content.view removeFromSuperview];
+    self.content = nil;
+    self.zoomControl.enabled = NO;
+    self.window.subtitle = @"";
+    [self showWindow];
+}
+
+- (void)showContent:(GQLContent *)content title:(NSString *)title size:(NSSize)size {
+    [self.progress stopAnimation:nil];
+    self.message.hidden = YES;
+    self.zoomControl.enabled = content.zooms;
+    self.window.subtitle = [title isEqual:self.window.title] ? @"" : title;
+    if (size.width > 0 && size.height > 0 && NSEqualSizes(content.size, NSZeroSize)) {
+        content.size = size;
+    }
+
+    GQLContent *previous = self.content;
+    BOOL same = previous.class == content.class && NSEqualSizes(previous.size, content.size);
+    CGFloat zoom = previous.zoom;
+    NSPoint position = previous.scrollPosition;
+    self.content = content;
+    __weak GQLViewer *viewer = self;
+    content.onMagnify = ^{
+        viewer.fits = NO;
+    };
+    if (!self.window.visible) {
+        [self sizeWindow];
+    }
+    NSView *container = self.window.contentView;
+    content.view.frame = container.bounds;
+    content.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    if (previous == nil) {
+        [container addSubview:content.view];
+    } else {
+        [container replaceSubview:previous.view with:content.view];
+    }
+    if (same && !self.fits) {
+        content.zoom = zoom;
+        content.scrollPosition = position;
+    } else {
+        [self zoomToFit:nil];
+        if (same) {
+            content.scrollPosition = position;
+        }
+    }
+    [self showWindow];
+}
+
+// sizeWindow leaves space around a large window on the display.
+- (void)sizeWindow {
+    NSSize screen = (self.window.screen ?: NSScreen.mainScreen).visibleFrame.size;
+    NSRect frame = [self.window frameRectForContentRect:NSZeroRect];
+    NSSize size = [self.content windowSizeFor:NSMakeSize(screen.width * 0.9, screen.height * 0.9 - frame.size.height)];
+    NSSize min = self.window.contentMinSize;
+    [self.window setContentSize:NSMakeSize(MAX(size.width, min.width), MAX(size.height, min.height))];
+}
+
+- (void)showWindow {
+    if (!self.window.visible) {
+        static NSPoint next;
+        [self.window center];
+        next = [self.window cascadeTopLeftFromPoint:next];
+        [self.window makeKeyAndOrderFront:nil];
+    }
+}
+
+- (void)windowDidResize:(NSNotification *)notification {
+    if (self.fits) {
+        [self zoomToFit:nil];
+    }
+}
+- (void)windowWillClose:(NSNotification *)notification {
+    self.window = nil;
+    self.onClose(self);
+}
+
+- (void)zoomControl:(NSSegmentedControl *)sender {
+    switch (sender.selectedSegment) {
+    case 0:
+        [self zoomOut:nil];
+        break;
+    case 1:
+        [self zoomToActualSize:nil];
+        break;
+    case 2:
+        [self zoomToFit:nil];
+        break;
+    default:
+        [self zoomIn:nil];
+    }
+}
+- (void)zoomTo:(CGFloat)zoom {
+    self.fits = NO;
+    self.content.zoom = MIN(MAX(zoom, minZoom), maxZoom);
+}
+// zoomBy goes to the next of the levels that are a power of the step.
+- (void)zoomBy:(int)direction {
+    double step = self.content.zoomStep;
+    double level = direction * log(self.content.zoom) / log(step);
+    [self zoomTo:pow(step, direction * (floor(level + 0.001) + 1))];
+}
+- (void)zoomIn:(id)sender {
+    [self zoomBy:1];
+}
+- (void)zoomOut:(id)sender {
+    [self zoomBy:-1];
+}
+- (void)zoomToActualSize:(id)sender {
+    [self zoomTo:1];
+}
+- (void)zoomToFit:(id)sender {
+    [self zoomTo:self.content.zoomToFit];
+    self.fits = YES;
+}
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    return self.zoomControl.enabled; // every item for this object is about zooming
+}
+@end
+

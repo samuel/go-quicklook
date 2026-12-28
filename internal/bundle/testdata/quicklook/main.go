@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -36,7 +37,7 @@ func main() {
 	if len(os.Args) == 3 && os.Args[1] == "-choose" {
 		chooseSetting(os.Args[2])
 	} else if len(os.Args) == 3 && os.Args[1] == "-view" {
-		viewFiles()
+		viewFiles(os.Args[2])
 	}
 	quicklook.Handle("com.descolada.goql-test.file", quicklook.Handler{
 		Preview: func(ctx context.Context, req *quicklook.Request) (quicklook.Preview, error) {
@@ -101,6 +102,13 @@ func preview(ctx context.Context, action string) (quicklook.Preview, error) {
 		}, err
 	case "pdf":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePDF, Data: []byte(pdf)}, nil
+	case "rtf":
+		return &quicklook.DataPreview{ContentType: quicklook.TypeRTF, Data: []byte(`{\rtf1\ansi rich {\b text}}`)}, nil
+	case "audio":
+		// A quarter of a second of silence.
+		wav := []byte("RIFF\xf4\x07\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x40\x1f\x00\x00\x01\x00\x08\x00data\xd0\x07\x00\x00")
+		name := filepath.Join(os.TempDir(), "goql-test.wav")
+		return &quicklook.FilePreview{Path: name}, os.WriteFile(name, append(wav, bytes.Repeat([]byte{128}, 2000)...), 0o600)
 	case "file":
 		name := filepath.Join(os.TempDir(), "goql-test.txt")
 		return &quicklook.FilePreview{Path: name}, os.WriteFile(name, []byte("a file"), 0o600)

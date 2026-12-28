@@ -2,7 +2,6 @@ package quicklook
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"image"
 	"image/draw"
@@ -134,10 +133,8 @@ func (a app) ChangeSetting(name, value string) error {
 	return settings.Change(a.settingsDir, name, value)
 }
 
-var errOnlyImages = errors.New("the app only shows images: use Quick Look in Finder for this file")
-
-// Open returns the image to show for a file.
-func (a app) Open(contentType, path string) (*shim.OpenedImage, error) {
+// Open returns what to show for a file.
+func (a app) Open(contentType, path string) (*shim.Reply, error) {
 	// The window can zoom, and keeps enlarged pixels sharp.
 	ctx := context.WithValue(context.Background(), chosenSettingsKey{}, map[string]string{enlargeSetting: string(EnlargeOff)})
 	preview, err := a.preview(ctx, &Request{Path: path, ContentType: contentType})
@@ -145,11 +142,15 @@ func (a app) Open(contentType, path string) (*shim.OpenedImage, error) {
 		slog.Error("Opening a file failed", "contentType", contentType, "err", err)
 		return nil, err
 	}
-	p, ok := preview.(*ImagePreview)
-	if !ok {
-		return nil, errOnlyImages
+	switch p := preview.(type) {
+	case *ImagePreview:
+		return &shim.Reply{Title: p.Title, Image: shimImage(p.Image)}, nil
+	case *DataPreview:
+		inline := *p
+		inline.Data, inline.Attachments = inlineAttachments(p), nil
+		preview = &inline
 	}
-	return &shim.OpenedImage{Title: p.Title, Image: shimImage(p.Image)}, nil
+	return shimReply(preview), nil
 }
 
 func (r *registry) contentTypes() []string {

@@ -11,6 +11,9 @@ NSString *takeString(char *s);
 - (instancetype)initWithHandle:(uintptr_t)handle;
 @end
 
+// makeData returns data that uses the memory of a reply.
+NSData *makeData(gql_bytes b, GQLMemory *memory);
+
 // makeImage returns a CGImage.
 id makeImage(gql_image m, GQLMemory *memory);
 
