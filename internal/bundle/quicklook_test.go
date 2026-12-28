@@ -262,6 +262,10 @@ func openApp(t *testing.T, artifact string, args ...string) image.Image {
 	if _, err := output(ctx, "open", append([]string{"-n", "-W", "--stdout", out}, args...)...); err != nil {
 		stacks, _ := output(t.Context(), "sample", "GoqlTest", "1") //nolint:errcheck // then it's another failure
 		output(t.Context(), "pkill", "-x", "GoqlTest")              //nolint:errcheck // it might have ended
+		// On macOS 26 with Intel in CI, the icon service often doesn't answer when AppKit asks for an icon.
+		if strings.Contains(stacks, "[ISIconManager _init]") {
+			t.Skip("the app is waiting for the icon service of macOS")
+		}
 		t.Fatalf("%v\n%s", err, stacks)
 	}
 	b, err := os.ReadFile(out)
