@@ -71,6 +71,11 @@ func main() {
 			}
 		},
 	})
+	quicklook.Handle("com.descolada.goql-test.app", quicklook.Handler{
+		Preview: func(ctx context.Context, _ *quicklook.Request) (quicklook.Preview, error) {
+			return preview(ctx, "text")
+		},
+	})
 	quicklook.Main()
 }
 

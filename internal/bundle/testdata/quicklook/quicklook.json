@@ -11,6 +11,15 @@
       "conformsTo": ["public.data"],
       "preview": true,
       "thumbnail": true
+    },
+    {
+      "id": "com.descolada.goql-test.app",
+      "declare": "exported",
+      "description": "goql app file",
+      "extensions": ["goqlapp"],
+      "conformsTo": ["public.data"],
+      "preview": false,
+      "thumbnail": false
     }
   ]
 }

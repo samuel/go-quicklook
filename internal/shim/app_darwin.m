@@ -130,6 +130,13 @@ NSTextField *wrappingLabel(NSString *text) {
     return label;
 }
 
+// previewTypes returns the types that the app's extension shows in Quick Look.
+static NSArray<NSString *> *previewTypes(void) {
+    NSURL *url = [NSBundle.mainBundle.builtInPlugInsURL URLByAppendingPathComponent:@"preview.appex"];
+    NSDictionary *info = [NSBundle bundleWithURL:url].infoDictionary;
+    return info[@"NSExtension"][@"NSExtensionAttributes"][@"QLSupportedContentTypes"] ?: @[];
+}
+
 // GQLApp has the windows and menus of the app.
 @interface GQLApp : NSObject <NSApplicationDelegate>
 @property NSArray<NSString *> *types;
@@ -218,17 +225,15 @@ NSTextField *wrappingLabel(NSString *text) {
     [self.window makeKeyAndOrderFront:nil];
 }
 - (void)makeWindow {
-    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    NSArray<NSString *> *inQuickLook = previewTypes();
+    NSMutableOrderedSet<NSString *> *everywhere = [NSMutableOrderedSet orderedSet];
+    NSMutableOrderedSet<NSString *> *onlyHere = [NSMutableOrderedSet orderedSet];
     for (NSString *type in self.types) {
-        NSString *name = typeDescription(type);
-        if (![names containsObject:name]) {
-            [names addObject:name];
-        }
+        [[inQuickLook containsObject:type] ? everywhere : onlyHere addObject:typeDescription(type)];
     }
+    [onlyHere minusOrderedSet:everywhere];
     NSTextField *title = [NSTextField labelWithString:appName()];
     title.font = [NSFont boldSystemFontOfSize:NSFont.systemFontSize + 4];
-    NSTextField *formats = wrappingLabel(
-        [@"Shows these files here and in Quick Look: " stringByAppendingString:[names componentsJoinedByString:@", "]]);
     NSTextField *help = wrappingLabel(@"Drop a file on this window to open it. Keep the app installed to use Quick Look. "
                                       @"If files don't show a preview in Finder, check that Quick Look is turned on for the "
                                       @"app in System Settings > General > Login Items & Extensions.");
@@ -238,10 +243,21 @@ NSTextField *wrappingLabel(NSString *text) {
                                           target:self
                                           action:@selector(openSystemSettings:)];
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[ title, formats, help ]];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[ title ]];
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
     stack.spacing = 12;
+    if (everywhere.count != 0) {
+        NSString *names = [everywhere.array componentsJoinedByString:@", "];
+        NSString *text = [@"Shows these files here and in Quick Look: " stringByAppendingString:names];
+        [stack addArrangedSubview:wrappingLabel(text)];
+    }
+    if (onlyHere.count != 0) {
+        NSString *names = [onlyHere.array componentsJoinedByString:@", "];
+        NSString *text = [@"Shows these files only here: " stringByAppendingString:names];
+        [stack addArrangedSubview:wrappingLabel(text)];
+    }
+    [stack addArrangedSubview:help];
     if (self.settings.settings.count != 0) {
         [stack addArrangedSubview:[self.settings view]];
     }

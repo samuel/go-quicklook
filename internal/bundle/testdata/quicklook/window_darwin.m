@@ -82,6 +82,14 @@ void chooseSetting(const char *value) {
         });
         onMain(^{
             NSView *view = findWindow(@"GoqlTest").contentView;
+            NSArray<NSString *> *labels = [findViews(view, NSTextField.class) valueForKey:@"stringValue"];
+            for (NSString *want in @[
+                     @"Shows these files here and in Quick Look: goql test file", @"Shows these files only here: goql app file"
+                 ]) {
+                if (![labels containsObject:want]) {
+                    fail("no label \"%s\" in: %s\n", want.UTF8String, labels.description.UTF8String);
+                }
+            }
             NSArray<NSButton *> *controls = findViews(findViews(view, NSGridView.class).firstObject, NSButton.class);
             int changed = 0;
             for (NSButton *control in controls) {
