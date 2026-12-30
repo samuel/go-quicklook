@@ -3,19 +3,25 @@ name: Test
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", LICENSE]
   pull_request:
+    paths-ignore: ["**.md", LICENSE]
 
 permissions:
   contents: read
 
+# A new push to a pull request replaces its previous run. Every push to main is tested.
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  linux:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
         module: [., examples/gpxlook]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -31,22 +37,43 @@ jobs:
         with:
           working-directory: ${{ matrix.module }}
 
-  bundle:
+  # One job for all modules, since they share most of the build and each job is billed in whole minutes.
+  macos:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
+      # A published app that uses this module.
+      - uses: actions/checkout@v7
+        with:
+          repository: samuel/retrolook
+          path: retrolook
       - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache-dependency-path: "**/go.sum"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - uses: golangci/golangci-lint-action@v10.0.0
+      - run: go vet ./...
+        working-directory: examples/gpxlook
+      - run: go test -race ./...
+        working-directory: examples/gpxlook
+      - uses: golangci/golangci-lint-action@v10.0.0
+        with:
+          working-directory: examples/gpxlook
       - run: go run ./cmd/goql build -C examples/gpxlook -identity -
+      - run: go mod edit -replace samuelks.com/quicklook=../
+        working-directory: retrolook
+      - run: go test -race ./...
+        working-directory: retrolook
+      - run: go run ./cmd/goql build -C retrolook -identity -
 
-  # Installs an app and gets previews and thumbnails from it through macOS.
+  # Installs an app and gets previews and thumbnails from it through macOS. intel.yml does the same on Intel.
   quicklook:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-26-intel, macos-15, macos-15-intel]
+        os: [macos-latest, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -62,22 +89,3 @@ jobs:
         with:
           name: previews-${{ matrix.os }}
           path: ${{ runner.temp }}/_artifacts
-
-  # A published app that uses this module.
-  retrolook:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with:
-          repository: samuel/retrolook
-          path: retrolook
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-          cache-dependency-path: "**/go.sum"
-      - run: go mod edit -replace samuelks.com/quicklook=../
-        working-directory: retrolook
-      - run: go test -race ./...
-        working-directory: retrolook
-      - run: go run ./cmd/goql build -C retrolook -identity -
