@@ -3,126 +3,12 @@ package quicklook
 import (
 	"bufio"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"log/slog"
 	"math"
-	"os"
-	"path/filepath"
-	"slices"
-	"sync"
 
 	"samuelks.com/quicklook/internal/shim"
 )
-
-const (
-	// An extension keeps its latest files up to this size, and at least minImageFiles.
-	imageFilesSize = 100 << 20
-	minImageFiles  = 2
-)
-
-// imageFiles creates the files for image previews. Quick Look changes the colors if it gets an
-// image as data or draws it.
-//
-// A file has to exist while its preview is open, since Quick Look reads it again when the size of the window
-// changes. Extensions aren't told when a preview closes, so each one keeps its latest files. They stay
-// locked until the process ends, and then another extension removes them.
-type imageFiles struct {
-	dir     string
-	profile []byte // ICC profile
-	maxSize int64
-
-	mu    sync.Mutex
-	files []imageFile // oldest first
-}
-
-type imageFile struct {
-	file *os.File // open to hold the lock
-	size int64
-}
-
-// create writes an image to a file, and removes files that aren't needed anymore.
-func (f *imageFiles) create(m *shim.Image) (string, error) {
-	f.removeAbandoned()
-	if err := os.MkdirAll(f.dir, 0o700); err != nil {
-		return "", err
-	}
-	file, err := f.createLocked()
-	if err != nil {
-		return "", err
-	}
-	if err := writeTIFF(file, m, f.profile); err != nil {
-		remove(file)
-		return "", err
-	}
-	fi, err := file.Stat()
-	if err != nil {
-		remove(file)
-		return "", err
-	}
-
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.files = append(f.files, imageFile{file, fi.Size()})
-	var total int64
-	for _, old := range f.files {
-		total += old.size
-	}
-	for len(f.files) > minImageFiles && total > f.maxSize {
-		total -= f.files[0].size
-		remove(f.files[0].file)
-		f.files = slices.Delete(f.files, 0, 1)
-	}
-	return file.Name(), nil
-}
-
-// createLocked creates an empty file and locks it. Until it's locked, another preview or process can take it for
-// an abandoned one and remove it.
-func (f *imageFiles) createLocked() (*os.File, error) {
-	for range 100 {
-		file, err := os.CreateTemp(f.dir, "*.tiff")
-		if err != nil {
-			return nil, err
-		}
-		if tryLock(file) {
-			if _, err := os.Stat(file.Name()); err == nil {
-				return file, nil
-			}
-		}
-		remove(file)
-	}
-	return nil, errors.New("can't lock the file of an image preview")
-}
-
-// removeAbandoned removes the files of processes that ended.
-func (f *imageFiles) removeAbandoned() {
-	entries, err := os.ReadDir(f.dir)
-	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			slog.Error("Failed to list the files of image previews", "err", err)
-		}
-		return
-	}
-	for _, e := range entries {
-		file, err := os.Open(filepath.Join(f.dir, e.Name()))
-		if err != nil {
-			continue // another process removed it
-		}
-		if tryLock(file) {
-			remove(file)
-		} else {
-			file.Close() //nolint:errcheck // nothing is written
-		}
-	}
-}
-
-func remove(file *os.File) {
-	if err := errors.Join(os.Remove(file.Name()), file.Close()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		slog.Error("Failed to remove the file of an image preview", "err", err)
-	}
-}
 
 // Tags and types of TIFF fields.
 const (

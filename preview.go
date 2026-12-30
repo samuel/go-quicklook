@@ -18,8 +18,8 @@ const (
 	TypeRTF       = "public.rtf"
 )
 
-// Preview is the content to display for a file. It's an [*ImagePreview], [*DataPreview], or
-// [*FilePreview].
+// Preview is the content to display for a file. It's an [*ImagePreview], [*AudioPreview],
+// [*DataPreview], or [*FilePreview].
 type Preview interface {
 	validate() error
 }
@@ -30,6 +30,23 @@ type ImagePreview struct {
 	// Title replaces the file name in the preview window when set.
 	Title string
 	Image image.Image
+}
+
+// maxSampleRate is far above the rates of audio files, and keeps the fields of a WAV file from overflowing.
+const maxSampleRate = 1_000_000
+
+// AudioPreview plays audio, with the same controls that Quick Look has for other audio files. In an extension
+// it's written to a file in [os.TempDir], which is removed when it's not needed anymore. Use [FilePreview] for
+// audio that's already in a format that Quick Look supports.
+type AudioPreview struct {
+	// Title replaces the file name in the preview window when set.
+	Title string
+	// SampleRate is the number of samples per second for each channel.
+	SampleRate int
+	// Channels is 1 for mono or 2 for stereo.
+	Channels int
+	// Samples has the left sample before the right one for stereo.
+	Samples []int16
 }
 
 // DataPreview displays a document that Quick Look supports.
@@ -78,6 +95,25 @@ func (p *ImagePreview) validate() error {
 		return errNoPreview
 	}
 	return validateImage(p.Image)
+}
+
+func (p *AudioPreview) validate() error {
+	if p == nil {
+		return errNoPreview
+	}
+	if p.SampleRate <= 0 || p.SampleRate > maxSampleRate {
+		return fmt.Errorf("quicklook: invalid sample rate %d", p.SampleRate)
+	}
+	if p.Channels != 1 && p.Channels != 2 {
+		return fmt.Errorf("quicklook: audio has %d channels, want 1 or 2", p.Channels)
+	}
+	if len(p.Samples) == 0 {
+		return errors.New("quicklook: audio is empty")
+	}
+	if len(p.Samples)%p.Channels != 0 {
+		return errors.New("quicklook: audio ends with a partial frame")
+	}
+	return nil
 }
 
 func (p *DataPreview) validate() error {

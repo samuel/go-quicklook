@@ -129,7 +129,8 @@ func TestQuickLook(t *testing.T) {
 		{"html", "html a page 64", nil},
 		{"image", "remote", func(t *testing.T, m image.Image) { checkImagePreview(t, m, nil) }},
 		{"image open", "remote", func(t *testing.T, m image.Image) { checkImagePreview(t, m, nil) }},
-		{"files", "text 0 files", nil},
+		{"audio", "remote", nil},
+		{"files", "text 0 images 0 audio", nil},
 		{"pdf", "remote", checkPDFPreview},
 		{"error", "none", nil},
 		{"panic", "none", nil},
@@ -242,7 +243,7 @@ func TestQuickLook(t *testing.T) {
 		checkImagePreview(t, picture, color.Black)
 
 		args := []string{"-a", app.Path}
-		for _, action := range []string{"text", "rtf", "file", "html", "pdf", "settings", "audio", "invalid", "panic"} {
+		for _, action := range []string{"text", "rtf", "file", "html", "pdf", "settings", "audio", "audio-file", "invalid", "panic"} {
 			args = append(args, newFile(t, action))
 		}
 		picture = openApp(t, "html.png", append(args, "--args", "-view", "documents")...)

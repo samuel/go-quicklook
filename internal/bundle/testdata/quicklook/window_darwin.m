@@ -279,6 +279,7 @@ void viewDocuments(void) {
         @"pdf" : @"pdf 1",
         @"settings" : @"text palette VGA, grid false",
         @"audio" : @"quicklook",
+        @"audio-file" : @"quicklook",
         @"invalid" : @"message The file can't be shown as \u201cgoql test file\u201d.\n\n"
                      @"the preview is an invalid or unsupported \u201cPDF document\u201d",
         @"panic" : @"message The file can't be shown as \u201cgoql test file\u201d.\n\nquicklook: handler panicked: test",

@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
+	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -55,12 +57,14 @@ func Main() {
 	}
 	p := provider{registry: defaultRegistry}
 	if ext.Point == shim.PointPreview {
-		p.images = &imageFiles{
+		p.profile = shim.SRGBProfile()
+		p.images = &previewFiles{
 			dir:     filepath.Join(os.TempDir(), "quicklook-images"),
-			profile: shim.SRGBProfile(),
-			maxSize: imageFilesSize,
+			ext:     ".tiff",
+			maxSize: previewFilesSize,
 		}
 		p.images.removeAbandoned()
+		p.audio = newAudioFiles(previewFilesSize)
 	}
 	if dir, err := settings.Dir(ext.AppID); err != nil {
 		slog.Error("Using the default settings", "err", err)
@@ -72,6 +76,13 @@ func Main() {
 		os.Exit(1)
 	}
 	os.Exit(shim.Run(p))
+}
+
+// newAudioFiles returns the files for audio previews, after removing abandoned ones.
+func newAudioFiles(maxSize int64) *previewFiles {
+	f := &previewFiles{dir: filepath.Join(os.TempDir(), "quicklook-audio"), ext: ".wav", maxSize: maxSize}
+	f.removeAbandoned()
+	return f
 }
 
 // setUp prepares a process that macOS started, which is an extension or the app.
@@ -98,6 +109,7 @@ func setUp(r *registry) {
 // app is the program when it's opened as an app.
 type app struct {
 	*registry
+	audio       *previewFiles
 	settingsDir string
 	settingsErr error // the reason that there's no settingsDir
 }
@@ -105,7 +117,8 @@ type app struct {
 // showApp shows the app's windows until the user quits.
 func showApp(r *registry, id string) {
 	setUp(r)
-	a := app{registry: r}
+	// Any number of windows can be open, and each one needs its file.
+	a := app{registry: r, audio: newAudioFiles(math.MaxInt64)}
 	a.settingsDir, a.settingsErr = settings.Dir(id)
 	if a.settingsErr != nil {
 		slog.Error("Using the default settings", "err", a.settingsErr)
@@ -166,6 +179,8 @@ func (a app) open(ctx context.Context, contentType, path string) (*shim.Reply, e
 	switch p := preview.(type) {
 	case *ImagePreview:
 		return &shim.Reply{Title: p.Title, Image: shimImage(p.Image)}, nil
+	case *AudioPreview:
+		return audioReply(a.audio, p, path)
 	case *DataPreview:
 		inline := *p
 		inline.Data, inline.Attachments = inlineAttachments(p), nil
@@ -201,7 +216,9 @@ func (r *registry) missing(ext *shim.Extension) []string {
 // provider converts between the registry and the shim.
 type provider struct {
 	*registry
-	images *imageFiles // nil in a thumbnail extension
+	// These are only set in a preview extension.
+	images, audio *previewFiles
+	profile       []byte // ICC profile of images
 }
 
 func (p provider) Preview(contentType, path string) (*shim.Reply, error) {
@@ -210,19 +227,33 @@ func (p provider) Preview(contentType, path string) (*shim.Reply, error) {
 		slog.Error("Preview failed", "contentType", contentType, "err", err)
 		return nil, err
 	}
-	if ip, ok := preview.(*ImagePreview); ok {
-		title := ip.Title
-		if title == "" {
-			title = filepath.Base(path)
-		}
-		file, err := p.images.create(shimImage(ip.Image))
-		if err != nil {
-			slog.Error("Failed to write an image preview", "err", err)
-			return nil, err
-		}
-		return &shim.Reply{Title: title, Path: file}, nil
+	switch preview := preview.(type) {
+	case *ImagePreview:
+		return fileReply(p.images, preview.Title, path, func(w io.Writer) error {
+			return writeTIFF(w, shimImage(preview.Image), p.profile)
+		})
+	case *AudioPreview:
+		return audioReply(p.audio, preview, path)
+	default:
+		return shimReply(preview), nil
 	}
-	return shimReply(preview), nil
+}
+
+func audioReply(files *previewFiles, p *AudioPreview, path string) (*shim.Reply, error) {
+	return fileReply(files, p.Title, path, func(w io.Writer) error { return writeWAV(w, p) })
+}
+
+// fileReply shows a new file that write creates. The default title is the name of the file at path.
+func fileReply(files *previewFiles, title, path string, write func(io.Writer) error) (*shim.Reply, error) {
+	if title == "" {
+		title = filepath.Base(path)
+	}
+	file, err := files.create(write)
+	if err != nil {
+		slog.Error("Failed to write the file of a preview", "err", err)
+		return nil, err
+	}
+	return &shim.Reply{Title: title, Path: file}, nil
 }
 
 func (p provider) Thumbnail(contentType, path string, maxWidth, maxHeight int) (*shim.Image, error) {
@@ -238,7 +269,7 @@ func (p provider) Thumbnail(contentType, path string, maxWidth, maxHeight int) (
 	return shimImage(m), nil
 }
 
-// shimReply converts any preview except an image.
+// shimReply converts a preview that doesn't need a new file.
 func shimReply(preview Preview) *shim.Reply {
 	switch p := preview.(type) {
 	case *FilePreview:

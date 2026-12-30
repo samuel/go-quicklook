@@ -126,6 +126,11 @@ func TestHandlerFailures(t *testing.T) {
 		"typed nil":   {preview: nilImage, want: "no preview"},
 		"no image":    {preview: &ImagePreview{}, want: "no image"},
 		"empty image": {preview: &ImagePreview{Image: &image.RGBA{}}, want: "empty"},
+		"no rate":     {preview: &AudioPreview{Channels: 1, Samples: []int16{0}}, want: "sample rate"},
+		"high rate":   {preview: &AudioPreview{SampleRate: 1e6 + 1, Channels: 1, Samples: []int16{0}}, want: "sample rate"},
+		"channels":    {preview: &AudioPreview{SampleRate: 1, Channels: 3, Samples: []int16{0, 0, 0}}, want: "3 channels"},
+		"no samples":  {preview: &AudioPreview{SampleRate: 1, Channels: 1}, want: "audio is empty"},
+		"partial":     {preview: &AudioPreview{SampleRate: 1, Channels: 2, Samples: []int16{0}}, want: "partial frame"},
 		"no type":     {preview: &DataPreview{}, want: "content type"},
 		"no path":     {preview: &FilePreview{}, want: "no path"},
 	} {

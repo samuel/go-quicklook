@@ -22,6 +22,7 @@ func main() {
 `ImageHandler` covers image formats. Other handlers can return:
 
 - an image (`ImagePreview`)
+- audio that the handler decodes (`AudioPreview`), which plays with Quick Look's own controls
 - a PDF, HTML, XML, plain text, or RTF document (`DataPreview`), where HTML can include images with
   `ImageAttachment`
 - a file in a format that Quick Look supports (`FilePreview`)
@@ -250,9 +251,10 @@ Extensions run in a sandbox. They can read the file being previewed and write to
 can't open other files or use the network, except to read their own app's settings. The app that contains
 them is sandboxed as well. It can change its settings, and read the files that the user opens with it.
 
-To show an `ImagePreview`, the library writes a TIFF file of up to about 100 MB in `os.TempDir`. An
-extension keeps the latest ones, usually up to 100 MB in total and never more than about 200 MB. The next
-time that the extension starts, it removes the ones that are left.
+To show an `ImagePreview` or `AudioPreview`, the library writes a TIFF or WAV file in `os.TempDir`. An image is
+up to about 100 MB, and a minute of stereo audio at 44.1 kHz is about 10 MB. For each kind, an extension keeps the
+latest files up to 100 MB in total, and always at least two. The app keeps the WAV files of the audio that it opened
+until it quits. Files that are left are removed the next time that the extension or app starts.
 
 ## Examples
 

@@ -97,6 +97,8 @@ func renderCommand(ctx context.Context, r *registry, args []string, stdout io.Wr
 			if ext = extensionsByType[p.ContentType]; ext == "" {
 				ext = ".data"
 			}
+		case *AudioPreview:
+			ext = ".wav"
 		case *FilePreview:
 			ext = filepath.Ext(p.Path)
 		}
@@ -120,6 +122,10 @@ func encodePreview(preview Preview) ([]byte, error) {
 	case *ImagePreview:
 		var b bytes.Buffer
 		err := png.Encode(&b, p.Image)
+		return b.Bytes(), err
+	case *AudioPreview:
+		var b bytes.Buffer
+		err := writeWAV(&b, p)
 		return b.Bytes(), err
 	case *FilePreview:
 		return os.ReadFile(p.Path)

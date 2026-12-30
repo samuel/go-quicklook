@@ -115,6 +115,9 @@ func preview(ctx context.Context, action string) (quicklook.Preview, error) {
 		return &quicklook.DataPreview{ContentType: quicklook.TypeRTF, Data: []byte(`{\rtf1\ansi rich {\b text}}`)}, nil
 	case "audio":
 		// A quarter of a second of silence.
+		return &quicklook.AudioPreview{SampleRate: 8000, Channels: 1, Samples: make([]int16, 2000)}, nil
+	case "audio-file":
+		// A quarter of a second of silence.
 		wav := []byte("RIFF\xf4\x07\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x40\x1f\x00\x00\x01\x00\x08\x00data\xd0\x07\x00\x00")
 		name := filepath.Join(os.TempDir(), "goql-test.wav")
 		return &quicklook.FilePreview{Path: name}, os.WriteFile(name, append(wav, bytes.Repeat([]byte{128}, 2000)...), 0o600)
@@ -122,12 +125,16 @@ func preview(ctx context.Context, action string) (quicklook.Preview, error) {
 		name := filepath.Join(os.TempDir(), "goql-test.txt")
 		return &quicklook.FilePreview{Path: name}, os.WriteFile(name, []byte("a file"), 0o600)
 	case "files":
-		// The files of earlier image previews.
-		files, err := os.ReadDir(filepath.Join(os.TempDir(), "quicklook-images"))
-		return &quicklook.DataPreview{
-			ContentType: quicklook.TypePlainText,
-			Data:        fmt.Appendf(nil, "%d files", len(files)),
-		}, err
+		// The files of earlier image and audio previews.
+		var data []byte
+		for _, kind := range []string{"images", "audio"} {
+			files, err := os.ReadDir(filepath.Join(os.TempDir(), "quicklook-"+kind))
+			if err != nil {
+				return nil, err
+			}
+			data = fmt.Appendf(data, "%d %s ", len(files), kind)
+		}
+		return &quicklook.DataPreview{ContentType: quicklook.TypePlainText, Data: bytes.TrimSpace(data)}, nil
 	case "invalid":
 		return &quicklook.DataPreview{ContentType: quicklook.TypePDF, Data: []byte("not a PDF")}, nil
 	case "panic":
