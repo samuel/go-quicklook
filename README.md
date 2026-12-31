@@ -272,8 +272,9 @@ until it quits. Files that are left are removed the next time that the extension
 - [`examples/gpxlook`](examples/gpxlook) shows GPS tracks as an HTML page with a drawing and
   statistics, and has a setting for the units. It's a separate module so that this package has no
   dependencies. To install it, run `goql install -C examples/gpxlook` from the root of the repository.
-- [RetroLook](https://github.com/samuel/retrolook) is a published app for old graphics formats: PCX,
-  PaintShop Pro, MacPaint, and ANSI art. To install it, run `goql install samuelks.com/retrolook`.
+- [RetroLook](https://github.com/samuel/retrolook) is a published app for old graphics and sound
+  formats, such as PCX, ILBM, FLIC, ANSI art, and tracker modules. It shows the details of a song while it plays. To
+  install it, run `goql install samuelks.com/retrolook`.
 - [SourceLook](https://github.com/samuel/sourcelook) is a published app that shows source code as HTML with
   syntax highlighting, and has settings for the text. To install it, run
   `goql install samuelks.com/sourcelook`.
