@@ -22,7 +22,8 @@ func main() {
 `ImageHandler` covers image formats. Other handlers can return:
 
 - an image (`ImagePreview`)
-- audio that the handler decodes (`AudioPreview`), which plays with Quick Look's own controls
+- audio that the handler decodes (`AudioPreview`), which plays with Quick Look's own controls, and can show a
+  picture at the same time
 - a PDF, HTML, XML, plain text, or RTF document (`DataPreview`), where HTML can include images with
   `ImageAttachment`
 - a file in a format that Quick Look supports (`FilePreview`)
@@ -48,6 +49,13 @@ parts can be hard to see when macOS uses its dark appearance:
 
 ```go
 quicklook.ImageBackground(quicklook.BackgroundCheckerboard)
+```
+
+An `AudioPreview` with a `Picture` is shown as a video, such as a song with a description of it. `AudioPicture` lets
+the user turn the picture off, so that Quick Look only shows its controls for audio:
+
+```go
+quicklook.AudioPicture(true)
 ```
 
 An extension can also have its own settings, which are a choice or a switch. Use the value in a preview
@@ -179,17 +187,20 @@ A change applies to the next preview in Quick Look, and to files that are open i
 chosen in the window of a file. The settings are in `~/Library/Application Support/goql`, and `goql uninstall` removes
 them. The values of a switch are `on` and `off`.
 
-Apps have their own settings, and these from the library if they call `EnlargeImages` or `ImageBackground`:
+Apps have their own settings, and these from the library if they call `AudioPicture`, `ImageBackground`, or
+`EnlargeImages`:
 
-| Setting      | Values                                                                              |
-| ------------ | ----------------------------------------------------------------------------------- |
-| `background` | `none`: the window shows through the transparent parts of images                    |
-|              | `white`, `black`, `checkerboard`: show this behind the image                        |
-| `enlarge`    | `off`: Quick Look stretches small images, which blurs them                          |
-|              | `auto`: enlarge an image just enough to fill Quick Look's smallest window           |
-|              | `2x`, `4x`, `8x`: enlarge every image, up to a size of 1280x960 pixels              |
+| Setting         | Values                                                                    |
+| --------------- | ------------------------------------------------------------------------- |
+| `audio-picture` | `on`: show a picture while audio plays, if there is one                   |
+|                 | `off`: only show the controls for audio                                   |
+| `background`    | `none`: the window shows through the transparent parts of images          |
+|                 | `white`, `black`, `checkerboard`: show this behind the image              |
+| `enlarge`       | `off`: Quick Look stretches small images, which blurs them                |
+|                 | `auto`: enlarge an image just enough to fill Quick Look's smallest window |
+|                 | `2x`, `4x`, `8x`: enlarge every image, up to a size of 1280x960 pixels    |
 
-Settings don't change thumbnails. `enlarge` doesn't change files opened in the app.
+Settings don't change thumbnails. `enlarge` and `audio-picture` don't change files opened in the app.
 
 ## quicklook.json
 
@@ -251,9 +262,9 @@ Extensions run in a sandbox. They can read the file being previewed and write to
 can't open other files or use the network, except to read their own app's settings. The app that contains
 them is sandboxed as well. It can change its settings, and read the files that the user opens with it.
 
-To show an `ImagePreview` or `AudioPreview`, the library writes a TIFF or WAV file in `os.TempDir`. An image is
-up to about 100 MB, and a minute of stereo audio at 44.1 kHz is about 10 MB. For each kind, an extension keeps the
-latest files up to 100 MB in total, and always at least two. The app keeps the WAV files of the audio that it opened
+To show an `ImagePreview` or `AudioPreview`, the library writes a TIFF, WAV, or QuickTime file in `os.TempDir`. An
+image is up to about 100 MB, and a minute of stereo audio at 44.1 kHz is about 10 MB. For each kind, an extension keeps
+the latest files up to 100 MB in total, and always at least two. The app keeps the files of the audio that it opened
 until it quits. Files that are left are removed the next time that the extension or app starts.
 
 ## Examples

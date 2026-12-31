@@ -25,7 +25,6 @@ const (
 // locked until the process ends, and then another extension removes them.
 type previewFiles struct {
 	dir     string
-	ext     string // of the file names, such as ".tiff"
 	maxSize int64
 
 	mu    sync.Mutex
@@ -37,13 +36,13 @@ type previewFile struct {
 	size int64
 }
 
-// create makes a file with what write writes to it, and removes files that aren't needed anymore.
-func (f *previewFiles) create(write func(io.Writer) error) (string, error) {
+// create makes a file with what write writes to it, whose name ends with ext such as ".tiff". It also removes files that aren't needed anymore.
+func (f *previewFiles) create(ext string, write func(io.Writer) error) (string, error) {
 	f.removeAbandoned()
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
 		return "", err
 	}
-	file, err := f.createLocked()
+	file, err := f.createLocked(ext)
 	if err != nil {
 		return "", err
 	}
@@ -74,9 +73,9 @@ func (f *previewFiles) create(write func(io.Writer) error) (string, error) {
 
 // createLocked creates an empty file and locks it. Until it's locked, another preview or process can take it for
 // an abandoned one and remove it.
-func (f *previewFiles) createLocked() (*os.File, error) {
+func (f *previewFiles) createLocked(ext string) (*os.File, error) {
 	for range 100 {
-		file, err := os.CreateTemp(f.dir, "*"+f.ext)
+		file, err := os.CreateTemp(f.dir, "*"+ext)
 		if err != nil {
 			return nil, err
 		}

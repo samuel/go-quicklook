@@ -21,7 +21,7 @@ func TestPreviewFiles(t *testing.T) {
 	}
 	create := func(t *testing.T, f *previewFiles, size int) string {
 		t.Helper()
-		path, err := f.create(content(size))
+		path, err := f.create(".test", content(size))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -39,7 +39,7 @@ func TestPreviewFiles(t *testing.T) {
 		}
 	}
 	t.Run("keeps the latest", func(t *testing.T) {
-		f := &previewFiles{dir: filepath.Join(t.TempDir(), "files"), ext: ".test", maxSize: 100_000}
+		f := &previewFiles{dir: filepath.Join(t.TempDir(), "files"), maxSize: 100_000}
 		a, b, c := create(t, f, small), create(t, f, small), create(t, f, small)
 		check(t, f.dir, a, b, c)
 		if ext := filepath.Ext(a); ext != ".test" {
@@ -69,7 +69,7 @@ func TestPreviewFiles(t *testing.T) {
 			f := &previewFiles{dir: dir, maxSize: math.MaxInt64}
 			wg.Go(func() {
 				for range 50 {
-					path, err := f.create(content(small))
+					path, err := f.create(".test", content(small))
 					if err != nil {
 						t.Error(err)
 						return
@@ -86,7 +86,7 @@ func TestPreviewFiles(t *testing.T) {
 	t.Run("leaves nothing after a failure", func(t *testing.T) {
 		f := &previewFiles{dir: t.TempDir()}
 		failure := errors.New("failure")
-		if _, err := f.create(func(io.Writer) error { return failure }); !errors.Is(err, failure) {
+		if _, err := f.create(".test", func(io.Writer) error { return failure }); !errors.Is(err, failure) {
 			t.Errorf("got %v, want %v", err, failure)
 		}
 		check(t, f.dir)

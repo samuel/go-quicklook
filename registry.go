@@ -159,8 +159,20 @@ func (r *registry) preview(ctx context.Context, req *Request) (Preview, error) {
 		if err := p.validate(); err != nil {
 			return nil, err
 		}
-		if ip, ok := p.(*ImagePreview); ok {
-			scaled := *ip
+		switch p := p.(type) {
+		case *AudioPreview:
+			if p.Picture == nil {
+				return p, nil
+			}
+			changed := *p
+			if values[audioPictureSetting] == switchOff {
+				changed.Picture = nil
+			} else if limit := limitsFromContext(ctx).PreviewPixels; limit > 0 {
+				changed.Picture = reduce(p.Picture, factorForPixels(p.Picture.Bounds(), limit))
+			}
+			return &changed, nil
+		case *ImagePreview:
+			scaled := *p
 			choice := Enlarge(values[enlargeSetting])
 			scaled.Image = enlarge(scaled.Image, choice.factor(scaled.Image.Bounds()))
 			if limit := limitsFromContext(ctx).PreviewPixels; limit > 0 {

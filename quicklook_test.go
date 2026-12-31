@@ -131,8 +131,12 @@ func TestHandlerFailures(t *testing.T) {
 		"channels":    {preview: &AudioPreview{SampleRate: 1, Channels: 3, Samples: []int16{0, 0, 0}}, want: "3 channels"},
 		"no samples":  {preview: &AudioPreview{SampleRate: 1, Channels: 1}, want: "audio is empty"},
 		"partial":     {preview: &AudioPreview{SampleRate: 1, Channels: 2, Samples: []int16{0}}, want: "partial frame"},
-		"no type":     {preview: &DataPreview{}, want: "content type"},
-		"no path":     {preview: &FilePreview{}, want: "no path"},
+		"empty picture": {
+			preview: &AudioPreview{SampleRate: 1, Channels: 1, Samples: []int16{0}, Picture: &image.RGBA{}},
+			want:    "image is empty",
+		},
+		"no type": {preview: &DataPreview{}, want: "content type"},
+		"no path": {preview: &FilePreview{}, want: "no path"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := previewOnly(func(context.Context, *Request) (Preview, error) { return tc.preview, tc.err })

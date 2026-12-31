@@ -116,6 +116,11 @@ func preview(ctx context.Context, action string) (quicklook.Preview, error) {
 	case "audio":
 		// A quarter of a second of silence.
 		return &quicklook.AudioPreview{SampleRate: 8000, Channels: 1, Samples: make([]int16, 2000)}, nil
+	case "audio-picture":
+		// Long enough for a picture of the window.
+		return &quicklook.AudioPreview{
+			SampleRate: 8000, Channels: 1, Samples: make([]int16, 20*8000), Picture: quadrants(8),
+		}, nil
 	case "audio-file":
 		// A quarter of a second of silence.
 		wav := []byte("RIFF\xf4\x07\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x40\x1f\x00\x00\x01\x00\x08\x00data\xd0\x07\x00\x00")

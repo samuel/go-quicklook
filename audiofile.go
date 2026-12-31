@@ -8,6 +8,34 @@ import (
 	"math"
 )
 
+const audioPictureSetting = "audio-picture"
+
+// AudioPicture lets the user choose whether Quick Look shows [AudioPreview.Picture], in the app's window or with
+// "goql settings". Without the picture, Quick Look only shows its controls for audio. It doesn't apply to files opened
+// in the app, which always shows the picture. Call it before [Main].
+func AudioPicture(initial bool) {
+	defaultRegistry.audioPicture(initial)
+}
+
+func (r *registry) audioPicture(initial bool) {
+	r.switchSetting(audioPictureSetting, "Show a picture with audio in Quick Look", initial)
+}
+
+// audioFileExt returns the extension of the file that writeAudio writes.
+func audioFileExt(p *AudioPreview) string {
+	if p.Picture != nil {
+		return ".mov"
+	}
+	return ".wav"
+}
+
+func writeAudio(w io.Writer, p *AudioPreview) error {
+	if p.Picture != nil {
+		return writeMovie(w, p)
+	}
+	return writeWAV(w, p)
+}
+
 // writeWAV writes the audio as uncompressed 16-bit PCM.
 func writeWAV(w io.Writer, p *AudioPreview) error {
 	const (

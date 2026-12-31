@@ -32,7 +32,7 @@ type failingWriter struct{ err error }
 func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
 
 func TestAudioReply(t *testing.T) {
-	files := &previewFiles{dir: t.TempDir(), ext: ".wav"}
+	files := &previewFiles{dir: t.TempDir()}
 	for title, want := range map[string]string{"": "a.voc", "title": "title"} {
 		p := &AudioPreview{Title: title, SampleRate: 8000, Channels: 1, Samples: []int16{1}}
 		reply, err := audioReply(files, p, filepath.Join("dir", "a.voc"))

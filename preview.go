@@ -47,6 +47,10 @@ type AudioPreview struct {
 	Channels int
 	// Samples has the left sample before the right one for stereo.
 	Samples []int16
+	// Picture is optional, and shown while the audio plays, such as text that describes it. The preview is then a
+	// video in the shape of the picture. The user can turn it off if the app calls [AudioPicture]. Transparent parts
+	// are black.
+	Picture image.Image
 }
 
 // DataPreview displays a document that Quick Look supports.
@@ -112,6 +116,9 @@ func (p *AudioPreview) validate() error {
 	}
 	if len(p.Samples)%p.Channels != 0 {
 		return errors.New("quicklook: audio ends with a partial frame")
+	}
+	if p.Picture != nil {
+		return validateImage(p.Picture)
 	}
 	return nil
 }

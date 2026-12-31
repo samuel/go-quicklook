@@ -60,7 +60,6 @@ func Main() {
 		p.profile = shim.SRGBProfile()
 		p.images = &previewFiles{
 			dir:     filepath.Join(os.TempDir(), "quicklook-images"),
-			ext:     ".tiff",
 			maxSize: previewFilesSize,
 		}
 		p.images.removeAbandoned()
@@ -80,7 +79,7 @@ func Main() {
 
 // newAudioFiles returns the files for audio previews, after removing abandoned ones.
 func newAudioFiles(maxSize int64) *previewFiles {
-	f := &previewFiles{dir: filepath.Join(os.TempDir(), "quicklook-audio"), ext: ".wav", maxSize: maxSize}
+	f := &previewFiles{dir: filepath.Join(os.TempDir(), "quicklook-audio"), maxSize: maxSize}
 	f.removeAbandoned()
 	return f
 }
@@ -164,6 +163,7 @@ func (a app) Open(contentType, path string, chosen map[string]string) (*shim.Rep
 	}
 	// The window can zoom, and keeps enlarged pixels sharp.
 	values[enlargeSetting] = string(EnlargeOff)
+	values[audioPictureSetting] = switchOn
 	var used usedSettings
 	ctx := context.WithValue(context.Background(), chosenSettingsKey{}, values)
 	reply, err := a.open(context.WithValue(ctx, usedSettingsKey{}, &used), contentType, path)
@@ -229,7 +229,7 @@ func (p provider) Preview(contentType, path string) (*shim.Reply, error) {
 	}
 	switch preview := preview.(type) {
 	case *ImagePreview:
-		return fileReply(p.images, preview.Title, path, func(w io.Writer) error {
+		return fileReply(p.images, ".tiff", preview.Title, path, func(w io.Writer) error {
 			return writeTIFF(w, shimImage(preview.Image), p.profile)
 		})
 	case *AudioPreview:
@@ -240,15 +240,15 @@ func (p provider) Preview(contentType, path string) (*shim.Reply, error) {
 }
 
 func audioReply(files *previewFiles, p *AudioPreview, path string) (*shim.Reply, error) {
-	return fileReply(files, p.Title, path, func(w io.Writer) error { return writeWAV(w, p) })
+	return fileReply(files, audioFileExt(p), p.Title, path, func(w io.Writer) error { return writeAudio(w, p) })
 }
 
-// fileReply shows a new file that write creates. The default title is the name of the file at path.
-func fileReply(files *previewFiles, title, path string, write func(io.Writer) error) (*shim.Reply, error) {
+// fileReply shows a new file with the extension ext that write creates. The default title is the name of the file at path.
+func fileReply(files *previewFiles, ext, title, path string, write func(io.Writer) error) (*shim.Reply, error) {
 	if title == "" {
 		title = filepath.Base(path)
 	}
-	file, err := files.create(write)
+	file, err := files.create(ext, write)
 	if err != nil {
 		slog.Error("Failed to write the file of a preview", "err", err)
 		return nil, err

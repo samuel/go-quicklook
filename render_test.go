@@ -27,6 +27,11 @@ func TestRenderCommand(t *testing.T) {
 	r.handle("test.audio", Handler{Preview: func(context.Context, *Request) (Preview, error) {
 		return &AudioPreview{SampleRate: 8000, Channels: 1, Samples: []int16{0}}, nil
 	}})
+	r.handle("test.picture", Handler{Preview: func(context.Context, *Request) (Preview, error) {
+		m := image.NewGray(image.Rect(0, 0, 10, 10))
+		return &AudioPreview{SampleRate: 8000, Channels: 1, Samples: []int16{0}, Picture: m}, nil
+	}})
+	r.audioPicture(true)
 	path := pngFile(t, image.NewGray(image.Rect(0, 0, 100, 100)))
 	t.Chdir(t.TempDir())
 
@@ -38,6 +43,8 @@ func TestRenderCommand(t *testing.T) {
 		{[]string{"-type", "test.image", "-thumbnail", "50", path}, "image.png.thumbnail.png"},
 		{[]string{"-type", "test.html", path}, "image.png.preview.html"},
 		{[]string{"-type", "test.audio", path}, "image.png.preview.wav"},
+		{[]string{"-type", "test.picture", path}, "image.png.preview.mov"},
+		{[]string{"-type", "test.picture", "-set", "audio-picture=off", path}, "image.png.preview.wav"},
 		{[]string{"-type", "test.image", "-o", "out.png", path}, "out.png"},
 	} {
 		var stdout bytes.Buffer
